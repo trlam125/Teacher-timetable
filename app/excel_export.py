@@ -260,7 +260,7 @@ def build_timetable_workbook(
                     teacher_text = "\n".join(teacher_lines)
                     sheet.cell(current_row, col, _safe_excel_text(subject_text))
                     sheet.cell(current_row, col + 1, _safe_excel_text(teacher_text))
-                    max_lines = max(max_lines, _wrapped_lines(subject_text, 8), _wrapped_lines(teacher_text, 5))
+                    max_lines = max(max_lines, _wrapped_lines(subject_text, 8), _wrapped_lines(teacher_text, 6))
 
                 free_teacher_names = []
                 for teacher_id in sorted(
@@ -325,13 +325,13 @@ def build_timetable_workbook(
 
     last_row = current_row - 1
 
-    # Give subjects more room while keeping each class pair 15.8 units wide.
+    # Standardize the supplied weekly template's widths (about 10 and 7.5).
     sheet.column_dimensions["A"].width = 3.4
     sheet.column_dimensions["B"].width = 3.9
     sheet.column_dimensions["C"].width = 3.6
     for col in class_column.values():
-        sheet.column_dimensions[get_column_letter(col)].width = 9.3
-        sheet.column_dimensions[get_column_letter(col + 1)].width = 6.5
+        sheet.column_dimensions[get_column_letter(col)].width = 10.0
+        sheet.column_dimensions[get_column_letter(col + 1)].width = 7.5
 
     _finish_table(
         sheet, header_row, last_row, last_col, table_border,
