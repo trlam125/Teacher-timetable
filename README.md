@@ -15,7 +15,7 @@ Smart TKB là ứng dụng web hỗ trợ tạo, quản lý và xem thời khóa
 - Quản lý tài khoản Admin và giáo viên.
 - Giáo viên có thể xem lịch và gửi nguyện vọng.
 - Chia sẻ thời khóa biểu qua liên kết yêu cầu đăng nhập tài khoản; hỗ trợ xuất Excel.
-- Xuất Excel theo phôi mẫu: mỗi lớp có hai cột môn–giáo viên, tiêu đề gộp, Times New Roman; khung và hàng tiết dùng viền đen nét liền mảnh, đường ngăn môn–giáo viên dùng nét chấm. Danh sách GV nghỉ ở sheet riêng. File tải về dùng định dạng `.xlsx`.
+- Xuất Excel theo phôi mẫu: mỗi lớp có hai cột môn–giáo viên, ẩn đường ngăn giữa hai cột; tiêu đề gộp ghi tên lớp và giáo viên chủ nhiệm (ví dụ `6A1 - Quế`, ưu tiên tên ngắn của giáo viên). Dùng Times New Roman; khung và hàng tiết dùng viền đen nét liền mảnh. Danh sách GV nghỉ ở sheet riêng. File tải về dùng định dạng `.xlsx`.
 - Hỗ trợ kiểm tra dữ liệu và trợ lý AI.
 - **Nhật ký sự cố hệ thống** trong trang quản lý tài khoản dành cho super admin: xem chung sự cố trợ lý AI và các lần xếp lịch bị lỗi, bị từ chối hoặc còn thiếu tiết. Log ghi project, tài khoản, thời gian và chi tiết tìm kiếm; giữ tối đa 500 sự cố, hiển thị 100 mục mới nhất. Lịch sử AI cũ vẫn được giữ. Mục Chẩn đoán bộ xếp riêng đã được bỏ.
 - Import kiểm tra TKB nhận bảng Excel/Word mỗi lớp có cặp cột môn–giáo viên và tiêu đề lớp gộp ô; bỏ qua sheet thống kê “GV không có tiết dạy”. Có thể import lại file Excel do ứng dụng xuất ra; các dòng môn/giáo viên tương ứng trong cùng ô được giữ riêng để phát hiện trùng lớp. Tên giáo viên khác dấu được tính định mức riêng.
@@ -40,6 +40,15 @@ Khởi động lại ứng dụng sau khi cập nhật để tự tạo bảng l
 - **Database:** PostgreSQL
 - **Frontend:** HTML, CSS, JavaScript, Jinja2
 - **Server:** Uvicorn
+
+## Cấu hình gửi mail
+
+Trên Render, backend gọi Vercel Mail Proxy qua HTTPS để gửi Gmail SMTP.
+Deploy thư mục `vercel-mail-proxy` thành project Vercel riêng, cấu hình SMTP và
+`MAIL_API_SECRET`, rồi đặt `MAIL_API_URL` trên Render thành
+`https://<ten-project>.vercel.app/api/send-email` với cùng secret.
+Xem [hướng dẫn triển khai và chuyển từ Netlify](vercel-mail-proxy/README.md).
+Local/VPS vẫn dùng SMTP trực tiếp theo `.env.example`.
 
 ## Cấu hình trợ lý AI
 

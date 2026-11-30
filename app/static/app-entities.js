@@ -71,6 +71,7 @@ function renderAll() {
       data.classes,
       [
         ["Tên lớp", "name"],
+        ["Giáo viên chủ nhiệm", (r) => r.homeroom_teacher_name || "Chưa gán"],
         [
           "Khối",
           (r) => data.grades.find((x) => x.id === r.grade_id)?.name || "—",
@@ -174,7 +175,7 @@ function openEntity(type, preset = null) {
   if (type === "grade")
     h = `<label>Tên khối / nhóm<input name="name" required></label>${gradeRequirementPicker()}`;
   if (type === "class")
-    h = `<label>Tên lớp<input name="name" required></label><label>Khối / nhóm<select name="grade_id"><option value="">Không chọn</option>${opts(data.grades)}</select></label>`;
+    h = `<label>Tên lớp<input name="name" required></label><label>Khối / nhóm<select name="grade_id"><option value="">Không chọn</option>${opts(data.grades)}</select></label>${homeroomEditor()}`;
   if (type === "assignment") {
     const eligibleTeachers = assignmentEligibleTeachers();
     h = `<div class="assignment-bulk-modal"><p class="assignment-bulk-intro">Chọn giáo viên trước, tick môn và lớp. Nếu các lớp đã có chương trình chuẩn theo khối, số tiết/tuần và chế độ xếp sẽ tự điền theo chương trình; hệ thống không lấy lại số tiết từ một lớp khác của giáo viên.</p><label>Giáo viên<select name="teacher_id" required onchange="renderBulkAssignmentChoices(this.value)" ${eligibleTeachers.length ? "" : "disabled"}><option value="">${eligibleTeachers.length ? "Chọn giáo viên" : "Chưa có giáo viên đã cấu hình môn dạy"}</option>${opts(eligibleTeachers)}</select></label>${eligibleTeachers.length ? "" : '<div class="assignment-bulk-empty assignment-bulk-empty-warning">Tài khoản giáo viên mới đăng ký không tự trở thành giáo viên trong phân công. Hãy tạo/cấu hình hồ sơ ở tab <b>Giáo viên</b> và chọn ít nhất một môn có thể dạy.</div>'}<div id="bulkAssignmentChoices"><div class="assignment-bulk-empty">${eligibleTeachers.length ? "Chọn giáo viên để hiện danh sách môn và lớp." : "Chưa thể tạo phân công."}</div></div></div>`;
@@ -198,6 +199,19 @@ function editOpts(rows, selected, label = "name") {
         `<option value="${x.id}" ${x.id === selected ? "selected" : ""}>${esc(x[label])}</option>`,
     )
     .join("");
+}
+function homeroomEditor(item = {}) {
+  const manual = !item.homeroom_teacher_id && !!item.homeroom_teacher_name;
+  return `<label>Giáo viên chủ nhiệm<select name="homeroom_teacher_id" onchange="toggleHomeroomName(this)"><option value="">Chưa gán</option>${editOpts(data.teachers, item.homeroom_teacher_id)}<option value="manual" ${manual ? "selected" : ""}>Tự nhập tên giáo viên</option></select></label><label data-homeroom-name ${manual ? "" : "hidden"}>Tên giáo viên chủ nhiệm<input name="homeroom_teacher_name" maxlength="120" value="${esc(manual ? item.homeroom_teacher_name : "")}" ${manual ? "required" : "disabled"}></label>`;
+}
+function toggleHomeroomName(select) {
+  const label = select.form.querySelector("[data-homeroom-name]");
+  const input = label.querySelector("input");
+  const manual = select.value === "manual";
+  label.hidden = !manual;
+  input.disabled = !manual;
+  input.required = manual;
+  if (manual) input.focus();
 }
 function bulkRequirementForSelection(subjectId, classIds) {
   if (!classIds.length) return { status: "none" };
@@ -505,7 +519,7 @@ function openEntityEdit(type, id) {
   if (type === "grade")
     h = `<label>Tên khối / nhóm<input name="name" value="${esc(item.name)}" required></label>${gradeRequirementPicker((data.grade_requirements || []).filter((row) => row.grade_id === item.id))}`;
   if (type === "class")
-    h = `<label>Tên lớp<input name="name" value="${esc(item.name)}" required></label><label>Khối / nhóm<select name="grade_id"><option value="">Không chọn</option>${editOpts(data.grades, item.grade_id)}</select></label>`;
+    h = `<label>Tên lớp<input name="name" value="${esc(item.name)}" required></label><label>Khối / nhóm<select name="grade_id"><option value="">Không chọn</option>${editOpts(data.grades, item.grade_id)}</select></label>${homeroomEditor(item)}`;
   $("#entityFields").innerHTML = h;
   entityModal.showModal();
 }
@@ -535,6 +549,10 @@ async function submitEntity(e) {
     o = Object.fromEntries([...formData].filter(([key]) => key !== "csrf_token")),
     submitButton = e.submitter || $("#entitySubmitButton");
   setEntityActionMessage("");
+  if (entityType === "class" || entityType === "class_edit") {
+    o.homeroom_teacher_id = o.homeroom_teacher_id === "manual" ? null : Number(o.homeroom_teacher_id) || null;
+    o.homeroom_teacher_name = o.homeroom_teacher_name || "";
+  }
   setInlineActionState(submitButton, "loading", {
     idle: "Lưu",
     loading: "Đang lưu...",

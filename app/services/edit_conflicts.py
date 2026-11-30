@@ -15,7 +15,7 @@ def edit_token(kind, row, *, subject_ids=(), requirements=()):
     fields = {
         "department": ("name",), "subject": ("name", "short_name"),
         "teacher": ("name", "short_name"), "grade": ("name",),
-        "class": ("name", "grade_id"),
+        "class": ("name", "grade_id", "homeroom_teacher_id", "homeroom_teacher_name"),
         "assignment": ("teacher_id", "class_id", "subject_id", "periods_per_week", "block_mode", "consecutive_pattern"),
     }
     if kind == "availability":

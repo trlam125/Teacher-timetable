@@ -27,6 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.services.change_impact.managed import managed_edit
 from app.services.change_impact.reconcile import remove_class_conflicts
+from app.services.entities.homeroom import homeroom_fields
 
 
 def update_class_fields(db: Session, project: Project, obj, d: dict, name: str, pid: int):
@@ -34,6 +35,9 @@ def update_class_fields(db: Session, project: Project, obj, d: dict, name: str, 
     displaced_lesson_ids: list[int] = []
     removed_extra_assignments = 0
     missing_grade_assignments: list[str] = []
+    homeroom = None
+    if "homeroom_teacher_id" in d or "homeroom_teacher_name" in d:
+        homeroom = homeroom_fields(db, pid, d)
     ensure_unique_project_name(
         db, SchoolClass, pid, name, "Lớp học", exclude_id=obj.id
     )
@@ -98,6 +102,9 @@ def update_class_fields(db: Session, project: Project, obj, d: dict, name: str, 
             displaced_lesson_ids=displaced_lesson_ids,
         )
     obj.name = name
+    if homeroom is not None:
+        for field, value in homeroom.items():
+            setattr(obj, field, value)
     obj.grade_id = grade_id
     if changing_grade:
         obj.grade = db.get(Grade, grade_id) if grade_id is not None else None

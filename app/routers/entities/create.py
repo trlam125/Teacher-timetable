@@ -32,6 +32,7 @@ from app.services.entities.curriculum.validation import (
     grade_requirement_for_assignment,
 )
 from app.services.entities.deletion import required_text
+from app.services.entities.homeroom import homeroom_fields
 from app.services.entities.schemas import BulkAssignmentIn, BulkAssignmentSubjectIn, EntityIn
 from app.services.entities.validation import (
     class_assigned_periods,
@@ -107,6 +108,7 @@ def add_entity(
             project_id=pid,
             name=name,
             grade_id=grade_id,
+            **homeroom_fields(db, pid, d),
             unavailable_json=json.dumps(valid_slots(project, d.get("unavailable", []))),
         )
     elif payload.type == "assignment":

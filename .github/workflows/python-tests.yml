@@ -48,4 +48,9 @@ jobs:
         with:
           node-version: "22"
       - name: Check JavaScript syntax
-        run: find app/static vercel-launcher netlify-mail-proxy -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
+        run: find app/static vercel-launcher vercel-mail-proxy -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
+      - name: Test Vercel mail proxy
+        working-directory: vercel-mail-proxy
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test

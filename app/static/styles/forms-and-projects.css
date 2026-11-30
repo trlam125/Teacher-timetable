@@ -31,6 +31,10 @@
   font-weight: 600;
 }
 
+.modal-form [data-homeroom-name][hidden] {
+  display: none;
+}
+
 .auth-card input,
 .modal-form input,
 .modal-form select,

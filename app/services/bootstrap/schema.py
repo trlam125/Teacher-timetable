@@ -15,6 +15,7 @@ from app.services.bootstrap.migrations.schools_and_chat import migrate_schools_a
 from app.services.bootstrap.migrations.project_trash import migrate_project_trash
 from app.services.bootstrap.migrations.change_notifications import migrate_change_notifications
 from sqlalchemy import inspect
+from app.services.bootstrap.migrations.homeroom import migrate_homeroom
 from app.services.bootstrap.migrations.email_approvals import migrate_email_approvals
 from app.services.bootstrap.migrations.login_alert_limits import migrate_login_alert_limits
 
@@ -41,6 +42,7 @@ def migrate_schema():
         migrate_account_roles(connection, inspector)
         migrate_curriculum(connection, inspector)
         migrate_grade_locks(connection, inspector)
+        migrate_homeroom(connection, inspector)
         migrate_lesson_blocks(connection, inspector)
         migrate_entity_integrity(connection, inspector)
         migrate_lesson_integrity(connection, inspector)

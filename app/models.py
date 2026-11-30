@@ -372,6 +372,10 @@ class SchoolClass(Base):
         ForeignKey("grades.id"), nullable=True
     )
     name: Mapped[str] = mapped_column(String(80))
+    homeroom_teacher_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("teachers.id", ondelete="SET NULL"), nullable=True
+    )
+    homeroom_teacher_name: Mapped[str] = mapped_column(String(120), default="", server_default="")
     unavailable_json: Mapped[str] = mapped_column(Text, default="[]")
     grade: Mapped[Optional[Grade]] = relationship(lazy="selectin")
 

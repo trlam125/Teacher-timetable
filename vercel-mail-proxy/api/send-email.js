@@ -26,14 +26,12 @@ function isEmail(value) {
   );
 }
 
-function json(data, status = 200, extraHeaders = {}) {
-  return Response.json(data, {
-    status,
-    headers: {
-      "Cache-Control": "no-store",
-      ...extraHeaders,
-    },
-  });
+function json(response, data, status = 200, extraHeaders = {}) {
+  response.setHeader("Cache-Control", "no-store");
+  for (const [name, value] of Object.entries(extraHeaders)) {
+    response.setHeader(name, value);
+  }
+  return response.status(status).json(data);
 }
 
 let transporter;
@@ -81,9 +79,10 @@ function getTransporter() {
   return transporter;
 }
 
-export default async (request) => {
+export default async function handler(request, response) {
   if (request.method !== "POST") {
     return json(
+      response,
       { ok: false, error: "Method not allowed" },
       405,
       { Allow: "POST" },
@@ -91,25 +90,28 @@ export default async (request) => {
   }
 
   const expectedSecret = process.env.MAIL_API_SECRET || "";
-  const authHeader = request.headers.get("authorization") || "";
-  const providedSecret = authHeader.startsWith("Bearer ")
+  const authHeader = request.headers.authorization || "";
+  const providedSecret = typeof authHeader === "string" && authHeader.startsWith("Bearer ")
     ? authHeader.slice("Bearer ".length).trim()
     : "";
 
   if (!expectedSecret || !safeEqual(providedSecret, expectedSecret)) {
-    return json({ ok: false, error: "Unauthorized" }, 401);
+    return json(response, { ok: false, error: "Unauthorized" }, 401);
   }
 
   if (!process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
     console.error("SMTP_USER or SMTP_PASSWORD is missing");
-    return json({ ok: false, error: "Mail server is not configured" }, 500);
+    return json(response, { ok: false, error: "Mail server is not configured" }, 500);
   }
 
   let body;
   try {
-    body = await request.json();
+    // Vercel parses application/json automatically. Also accept raw JSON bodies.
+    body = typeof request.body === "string" || Buffer.isBuffer(request.body)
+      ? JSON.parse(request.body.toString())
+      : request.body;
   } catch {
-    return json({ ok: false, error: "Invalid JSON" }, 400);
+    return json(response, { ok: false, error: "Invalid JSON" }, 400);
   }
 
   const to = typeof body?.to === "string" ? body.to.trim() : "";
@@ -118,16 +120,16 @@ export default async (request) => {
   const html = typeof body?.html === "string" ? body.html : undefined;
 
   if (!isEmail(to)) {
-    return json({ ok: false, error: "Invalid recipient" }, 400);
+    return json(response, { ok: false, error: "Invalid recipient" }, 400);
   }
   if (!subject || subject.length > 200) {
-    return json({ ok: false, error: "Invalid subject" }, 400);
+    return json(response, { ok: false, error: "Invalid subject" }, 400);
   }
   if (!text || text.length > 20000) {
-    return json({ ok: false, error: "Invalid email body" }, 400);
+    return json(response, { ok: false, error: "Invalid email body" }, 400);
   }
   if (html && html.length > 100000) {
-    return json({ ok: false, error: "Invalid HTML email body" }, 400);
+    return json(response, { ok: false, error: "Invalid HTML email body" }, 400);
   }
 
   const fromEmail = (process.env.SMTP_FROM || process.env.SMTP_USER).trim();
@@ -146,13 +148,9 @@ export default async (request) => {
     const info = await getTransporter().sendMail(mailOptions);
 
     console.log(`Email accepted for ${to}; messageId=${info.messageId}`);
-    return json({ ok: true, messageId: info.messageId });
+    return json(response, { ok: true, messageId: info.messageId });
   } catch (error) {
     console.error("SMTP send failed", error);
-    return json({ ok: false, error: "SMTP send failed" }, 502);
+    return json(response, { ok: false, error: "SMTP send failed" }, 502);
   }
-};
-
-export const config = {
-  path: "/api/send-email",
-};
+}

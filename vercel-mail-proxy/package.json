@@ -1,10 +1,13 @@
 {
-  "name": "smart-tkb-netlify-mail-proxy",
+  "name": "smart-tkb-vercel-mail-proxy",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
+  },
+  "scripts": {
+    "test": "node --test"
   },
   "dependencies": {
     "nodemailer": "^10.0.13"

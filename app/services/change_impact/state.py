@@ -73,7 +73,7 @@ def schedule_unchanged(before, after):
                         if key not in {"name", "school_name"}},
             "tables": {
                 table: [{key: value for key, value in row.items()
-                         if table not in named_tables or key not in {"name", "short_name"}}
+                         if table not in named_tables or key not in {"name", "short_name", "homeroom_teacher_id", "homeroom_teacher_name"}}
                         for row in rows]
                 for table, rows in state["tables"].items()
             },

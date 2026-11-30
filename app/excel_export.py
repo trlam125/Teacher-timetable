@@ -58,15 +58,13 @@ def _finish_table(
 ):
     subject_columns = set(class_columns)
     teacher_columns = {col + 1 for col in subject_columns}
-    # The reference .xls uses thin solid black grid lines, with a dotted
-    # vertical divider inside each subject/teacher pair (BIFF line style 4).
-    # Write that shared edge on both cells for consistent spreadsheet readers.
-    dotted = Side(style="dotted", color="FF000000")
+    # Keep separate subject/teacher cells without a visible shared edge.
+    # Clear both sides so spreadsheet readers cannot restore the divider.
     subject_border = Border(
-        left=border.left, right=dotted, top=border.top, bottom=border.bottom,
+        left=border.left, top=border.top, bottom=border.bottom,
     )
     teacher_border = Border(
-        left=dotted, right=border.right, top=border.top, bottom=border.bottom,
+        right=border.right, top=border.top, bottom=border.bottom,
     )
     # Set borders after merging, including blank cells. Only merged-label
     # perimeters are drawn; no lines cross through the day/session labels.
@@ -171,14 +169,26 @@ def build_timetable_workbook(
         )
         cell.border = table_border
         cell.fill = white_fill
+    header_lines = 1
     for class_item in classes:
         col = class_column[class_item["id"]]
         sheet.merge_cells(start_row=header_row, start_column=col, end_row=header_row, end_column=col + 1)
-        cell = sheet.cell(header_row, col, _safe_excel_text(class_item["name"]))
+        homeroom_teacher = teachers.get(class_item.get("homeroom_teacher_id"), {})
+        homeroom_name = str(
+            homeroom_teacher.get("short_name")
+            or homeroom_teacher.get("name")
+            or class_item.get("homeroom_teacher_name")
+            or ""
+        ).strip()
+        heading = class_item["name"]
+        if homeroom_name:
+            heading = f"{heading} - {homeroom_name}"
+        cell = sheet.cell(header_row, col, _safe_excel_text(heading))
         cell.font = Font(name="Times New Roman", size=9, bold=True)
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         cell.fill = white_fill
-    sheet.row_dimensions[header_row].height = 23.25
+        header_lines = max(header_lines, _wrapped_lines(heading, 18))
+    sheet.row_dimensions[header_row].height = max(23.25, 12 * header_lines + 4)
 
     # Build a quick lookup from (slot, class) to the assignment taught in that slot.
     by_slot_class = defaultdict(list)
@@ -250,7 +260,7 @@ def build_timetable_workbook(
                     teacher_text = "\n".join(teacher_lines)
                     sheet.cell(current_row, col, _safe_excel_text(subject_text))
                     sheet.cell(current_row, col + 1, _safe_excel_text(teacher_text))
-                    max_lines = max(max_lines, _wrapped_lines(subject_text, 9), _wrapped_lines(teacher_text, 8))
+                    max_lines = max(max_lines, _wrapped_lines(subject_text, 8), _wrapped_lines(teacher_text, 5))
 
                 free_teacher_names = []
                 for teacher_id in sorted(
@@ -277,13 +287,13 @@ def build_timetable_workbook(
 
                 for col in range(1, last_col + 1):
                     cell = sheet.cell(current_row, col)
-                    cell.font = Font(name="Times New Roman", size=9)
+                    cell.font = Font(name="Times New Roman", size=12 if col >= 4 else 9)
                     cell.alignment = Alignment(
                         horizontal="center" if col <= 3 else "left", vertical="center", wrap_text=True
                     )
                     cell.border = table_border
                     cell.fill = white_fill
-                sheet.row_dimensions[current_row].height = max(24, 12 * max_lines + 4)
+                sheet.row_dimensions[current_row].height = max(24, 16 * max_lines + 4)
                 current_row += 1
 
             session_end = current_row - 1
@@ -315,13 +325,13 @@ def build_timetable_workbook(
 
     last_row = current_row - 1
 
-    # Reference widths: narrow day/session/period, then a pair for every class.
+    # Give subjects more room while keeping each class pair 15.8 units wide.
     sheet.column_dimensions["A"].width = 3.4
     sheet.column_dimensions["B"].width = 3.9
     sheet.column_dimensions["C"].width = 3.6
     for col in class_column.values():
-        sheet.column_dimensions[get_column_letter(col)].width = 8.3
-        sheet.column_dimensions[get_column_letter(col + 1)].width = 7.5
+        sheet.column_dimensions[get_column_letter(col)].width = 9.3
+        sheet.column_dimensions[get_column_letter(col + 1)].width = 6.5
 
     _finish_table(
         sheet, header_row, last_row, last_col, table_border,

@@ -130,6 +130,13 @@ def entity_delete_dependency_ids(db: Session, typ: str, ids: list[int]) -> set[i
 
 
 def delete_entity_related_rows(db: Session, typ: str, eid: int):
+    if typ == "teacher":
+        teacher = db.get(Teacher, eid)
+        for school_class in db.scalars(
+            select(SchoolClass).where(SchoolClass.homeroom_teacher_id == eid)
+        ).all():
+            school_class.homeroom_teacher_name = teacher.name if teacher else school_class.homeroom_teacher_name
+            school_class.homeroom_teacher_id = None
     if typ == "assignment":
         for l in db.scalars(select(Lesson).where(Lesson.assignment_id == eid)).all():
             db.delete(l)

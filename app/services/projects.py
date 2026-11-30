@@ -403,6 +403,8 @@ def project_data(db: Session, p: Project):
                 "availability_token": edit_token("availability", x),
                 "name": x.name,
                 "grade_id": x.grade_id,
+                "homeroom_teacher_id": x.homeroom_teacher_id,
+                "homeroom_teacher_name": tm[x.homeroom_teacher_id].name if x.homeroom_teacher_id in tm else x.homeroom_teacher_name,
                 "unavailable": list(parse_slots(x.unavailable_json)),
             }
             for x in classes

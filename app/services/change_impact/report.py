@@ -3,6 +3,7 @@ from collections import Counter
 from app.services.change_impact.state import fingerprint
 
 LABELS = {"name": "Tên", "short_name": "Tên ngắn", "teacher_id": "Giáo viên",
+          "homeroom_teacher_id": "Giáo viên chủ nhiệm", "homeroom_teacher_name": "Tên giáo viên chủ nhiệm",
           "grade_id": "Khối", "periods_per_week": "Số tiết/tuần", "block_mode": "Chế độ tiết",
           "unavailable_json": "Tiết tránh", "blocked_slots_json": "Khóa lịch", "department_id": "Tổ bộ môn"}
 TABLE_LABELS = {"departments": "Tổ bộ môn", "subjects": "Môn học", "teachers": "Giáo viên",
@@ -121,6 +122,8 @@ def build_report(before, after, request, reasons=None):
                             av, bv = a[field], b[field]
                             if field == "grade_id":
                                 av, bv = label("grades", av), label("grades", bv)
+                            elif field == "homeroom_teacher_id":
+                                av, bv = label("teachers", av), label("teachers", bv)
                             changes.append({"object": f'{title}: {a.get("name", eid)}', "field": title_field,
                                             "before": av, "after": bv})
     new_count = Counter(row["assignment_id"] for row in new["lessons"].values())
@@ -144,7 +147,7 @@ def build_report(before, after, request, reasons=None):
                                        for f in old["fixed_lessons"].values()),
                                    "selected": any(r["id"] not in new["lessons"] for r in rows)})
     requires_edit_mode = bool(assignment_actions or lesson_actions or any(
-        row["field"] not in {"Tên", "Tên ngắn"} for row in changes
+        row["field"] not in {"Tên", "Tên ngắn", "Giáo viên chủ nhiệm", "Tên giáo viên chủ nhiệm"} for row in changes
     ))
     return {"can_apply": True, "changed": before != after, "requires_edit_mode": requires_edit_mode, "changes": changes,
             "assignments": assignment_actions, "lesson_actions": lesson_actions,

@@ -314,6 +314,8 @@ def clone_project(
         n = SchoolClass(
             project_id=p.id,
             grade_id=maps["grade"].get(x.grade_id),
+            homeroom_teacher_id=maps["tea"].get(x.homeroom_teacher_id),
+            homeroom_teacher_name=x.homeroom_teacher_name,
             name=x.name,
             unavailable_json=x.unavailable_json,
         )
