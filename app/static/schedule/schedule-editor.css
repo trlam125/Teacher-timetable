@@ -215,7 +215,6 @@
   cursor: pointer;
   font-size: 12px;
   line-height: 19px;
-  padding: 0;
 }
 
 .lesson-action-icon {
@@ -230,21 +229,23 @@
   pointer-events: none;
 }
 
-.lesson-lock-status {
+.lesson-pin-status {
   display: inline-flex;
   align-items: center;
   margin-left: 3px;
   vertical-align: -2px;
+  color: #1d4ed8;
 }
 
-.lesson-lock-icon {
+.lesson-pin-status .lesson-action-icon {
   width: 13px;
   height: 13px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  fill: currentColor;
+}
+
+.lesson-pin:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
 }
 
 .lesson-pin:hover,
@@ -311,6 +312,21 @@
 :root.dark-mode .lesson-pin {
   background: rgba(15, 23, 42, 0.8);
   color: #3b82f6;
+}
+
+.lesson-pin.is-pinned,
+:root.dark-mode .lesson-pin.is-pinned {
+  background: #1d4ed8;
+  color: #fff;
+  box-shadow: 0 0 0 1px #60a5fa, 0 0 7px rgba(59, 130, 246, 0.5);
+}
+
+.lesson-pin.is-pinned .lesson-action-icon {
+  fill: currentColor;
+}
+
+:root.dark-mode .lesson-pin-status {
+  color: #60a5fa;
 }
 /* Compact manual lesson tray: preserve horizontal scrolling and tap actions. */
 #schedule .manual-tray-panel {
@@ -445,7 +461,7 @@
 #schedule .lesson-compact .lesson-pin { right: 26px; }
 #schedule .lesson-compact .lesson-remove { right: 3px; }
 #schedule .lesson-compact .lesson-action-icon { width: 13px; height: 13px; }
-#schedule .lesson-compact .lesson-lock-status { position: absolute; right: 28px; bottom: 5px; }
+#schedule .lesson-compact .lesson-pin-status { position: absolute; right: 4px; bottom: 5px; }
 #schedule .lesson-compact .conflict-badge {
   position: absolute;
   top: 3px;

@@ -138,8 +138,6 @@ def assignment_completion_feasible(
     feasibility = context or assignment_feasibility_context(db, project, assignment)
     if not feasibility or feasibility["fixed_error"]:
         return False
-    teacher = feasibility["teacher"]
-    subject = feasibility["subject"]
     forbidden = feasibility["forbidden"]
     teacher_day = feasibility["teacher_day"]
     subject_masks = feasibility["subject_masks"]

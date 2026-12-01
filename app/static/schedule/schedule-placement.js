@@ -393,8 +393,11 @@ async function setFixed(assignmentId, slot, button) {
         "Đã cố định tiết. Hãy tải lại trang để xem.",
       );
       if (!refreshed && button?.isConnected) {
-        button.textContent = "✓";
+        button.innerHTML = lessonActionIcon("pin");
+        button.classList.add("is-pinned");
+        button.setAttribute("aria-pressed", "true");
         button.title = "Đã cố định. Hãy tải lại trang để xem.";
+        button.setAttribute("aria-label", button.title);
         button.disabled = true;
       }
     } else {
@@ -409,7 +412,7 @@ async function setFixed(assignmentId, slot, button) {
   }
 }
 async function unfixGroup(assignmentId, slot, button) {
-  const original = button?.innerHTML || lessonActionIcon("unlock");
+  const original = button?.innerHTML || lessonActionIcon("pin");
   if (button) {
     button.disabled = true;
     button.textContent = "…";
@@ -426,8 +429,11 @@ async function unfixGroup(assignmentId, slot, button) {
         "Đã bỏ cố định. Hãy tải lại trang để xem.",
       );
       if (!refreshed && button?.isConnected) {
-        button.textContent = "✓";
+        button.innerHTML = lessonActionIcon("pin");
+        button.classList.remove("is-pinned");
+        button.setAttribute("aria-pressed", "false");
         button.title = "Đã bỏ cố định. Hãy tải lại trang để xem.";
+        button.setAttribute("aria-label", button.title);
         button.disabled = true;
       }
     } else {

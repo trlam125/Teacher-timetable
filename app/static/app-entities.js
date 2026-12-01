@@ -201,17 +201,85 @@ function editOpts(rows, selected, label = "name") {
     .join("");
 }
 function homeroomEditor(item = {}) {
-  const manual = !item.homeroom_teacher_id && !!item.homeroom_teacher_name;
-  return `<label>Giáo viên chủ nhiệm<select name="homeroom_teacher_id" onchange="toggleHomeroomName(this)"><option value="">Chưa gán</option>${editOpts(data.teachers, item.homeroom_teacher_id)}<option value="manual" ${manual ? "selected" : ""}>Tự nhập tên giáo viên</option></select></label><label data-homeroom-name ${manual ? "" : "hidden"}>Tên giáo viên chủ nhiệm<input name="homeroom_teacher_name" maxlength="120" value="${esc(manual ? item.homeroom_teacher_name : "")}" ${manual ? "required" : "disabled"}></label>`;
+  const teacher = data.teachers.find((row) => row.id === item.homeroom_teacher_id);
+  const name = teacher?.name || item.homeroom_teacher_name || "";
+  return `<div class="homeroom-picker" onfocusout="if(!this.contains(event.relatedTarget))closeHomeroomSuggestions(this.querySelector('[name=homeroom_teacher_name]'))"><label for="homeroomTeacherName">Giáo viên chủ nhiệm</label><div class="homeroom-combobox"><input id="homeroomTeacherName" name="homeroom_teacher_name" maxlength="120" value="${esc(name)}" placeholder="Nhập tên giáo viên" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="homeroomTeacherSuggestions" aria-describedby="homeroomTeacherHint" oninput="updateHomeroomSuggestions(this)" onfocus="updateHomeroomSuggestions(this)" onkeydown="homeroomSuggestionKeydown(event)"><div id="homeroomTeacherSuggestions" class="homeroom-suggestions" role="listbox" aria-label="Giáo viên gợi ý" hidden></div></div><input type="hidden" name="homeroom_teacher_id" value="${teacher?.id || ""}"><small id="homeroomTeacherHint" class="homeroom-hint" role="status">${homeroomTeacherHint(teacher, name)}</small></div>`;
 }
-function toggleHomeroomName(select) {
-  const label = select.form.querySelector("[data-homeroom-name]");
-  const input = label.querySelector("input");
-  const manual = select.value === "manual";
-  label.hidden = !manual;
-  input.disabled = !manual;
-  input.required = manual;
-  if (manual) input.focus();
+function homeroomSearchText(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d").toLocaleLowerCase("vi").trim().replace(/\s+/g, " ");
+}
+function homeroomTeacherHint(teacher, name) {
+  if (teacher) return "Đã chọn giáo viên trong danh sách phân công.";
+  return name.trim()
+    ? "Tên chưa khớp với giáo viên trong danh sách phân công; sẽ được lưu riêng nếu không chọn gợi ý."
+    : "Nhập tên để xem gợi ý; để trống nếu chưa gán giáo viên chủ nhiệm.";
+}
+function updateHomeroomSuggestions(input) {
+  const picker = input.closest(".homeroom-picker");
+  const selected = picker.querySelector('[name="homeroom_teacher_id"]');
+  const list = picker.querySelector('[role="listbox"]');
+  const query = homeroomSearchText(input.value);
+  const exact = query ? data.teachers.filter((row) => homeroomSearchText(row.name) === query) : [];
+  const teacher = exact.find((row) => row.id === Number(selected.value))
+    || (exact.length === 1 ? exact[0] : null);
+  selected.value = teacher?.id || "";
+  picker.querySelector(".homeroom-hint").textContent = homeroomTeacherHint(teacher, input.value);
+  const matches = query ? data.teachers.filter((row) =>
+    homeroomSearchText(row.name).includes(query) || homeroomSearchText(row.short_name).includes(query),
+  ) : [];
+  list.innerHTML = matches.map((row) => `<button type="button" id="homeroom-teacher-option-${row.id}" role="option" aria-selected="false" tabindex="-1" data-teacher-id="${row.id}" onclick="chooseHomeroomTeacher(this)">${esc(row.name)}${row.short_name ? `<small>${esc(row.short_name)}</small>` : ""}</button>`).join("");
+  list.hidden = !matches.length;
+  input.setAttribute("aria-expanded", String(!list.hidden));
+  input.removeAttribute("aria-activedescendant");
+}
+function closeHomeroomSuggestions(input) {
+  input.closest(".homeroom-picker").querySelector('[role="listbox"]').hidden = true;
+  input.setAttribute("aria-expanded", "false");
+  input.removeAttribute("aria-activedescendant");
+}
+function chooseHomeroomTeacher(option) {
+  const teacher = data.teachers.find((row) => row.id === Number(option.dataset.teacherId));
+  if (!teacher) return;
+  const picker = option.closest(".homeroom-picker");
+  const input = picker.querySelector('[name="homeroom_teacher_name"]');
+  picker.querySelector('[name="homeroom_teacher_id"]').value = teacher.id;
+  input.value = teacher.name;
+  input.focus();
+  updateHomeroomSuggestions(input);
+  closeHomeroomSuggestions(input);
+}
+function homeroomSuggestionKeydown(event) {
+  if (event.isComposing) return;
+  const input = event.currentTarget;
+  const list = input.closest(".homeroom-picker").querySelector('[role="listbox"]');
+  if (event.key === "Escape" && !list.hidden) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeHomeroomSuggestions(input);
+    return;
+  }
+  if (!["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
+  if (list.hidden && event.key !== "Enter") updateHomeroomSuggestions(input);
+  if (list.hidden) return;
+  const options = [...list.querySelectorAll('[role="option"]')];
+  const active = options.findIndex((option) => option.id === input.getAttribute("aria-activedescendant"));
+  if (event.key === "Enter") {
+    if (active >= 0) {
+      event.preventDefault();
+      chooseHomeroomTeacher(options[active]);
+    }
+    return;
+  }
+  event.preventDefault();
+  const next = active < 0 ? (event.key === "ArrowDown" ? 0 : options.length - 1)
+    : (active + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+  options.forEach((option, index) => {
+    option.classList.toggle("is-active", index === next);
+    option.setAttribute("aria-selected", String(index === next));
+  });
+  input.setAttribute("aria-activedescendant", options[next].id);
+  options[next].scrollIntoView({ block: "nearest" });
 }
 function bulkRequirementForSelection(subjectId, classIds) {
   if (!classIds.length) return { status: "none" };
@@ -550,7 +618,7 @@ async function submitEntity(e) {
     submitButton = e.submitter || $("#entitySubmitButton");
   setEntityActionMessage("");
   if (entityType === "class" || entityType === "class_edit") {
-    o.homeroom_teacher_id = o.homeroom_teacher_id === "manual" ? null : Number(o.homeroom_teacher_id) || null;
+    o.homeroom_teacher_id = Number(o.homeroom_teacher_id) || null;
     o.homeroom_teacher_name = o.homeroom_teacher_name || "";
   }
   setInlineActionState(submitButton, "loading", {

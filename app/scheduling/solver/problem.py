@@ -43,7 +43,6 @@ class SchedulingProblem:
     assignments: list[Assignment]
     assignment_by_id: dict[int, Assignment]
     teachers: dict[int, Teacher]
-    classes: dict[int, SchoolClass]
     subjects: dict[int, Subject]
     all_existing: list[Lesson]
     existing: list[Lesson]
@@ -53,9 +52,7 @@ class SchedulingProblem:
     existing_teacher_slot: dict
     existing_class_slot: dict
     existing_teacher_day: dict
-    existing_class_subject_day: dict
     existing_assignment_slots: dict
-    existing_class_subject_slots: dict
     existing_css: dict
 
 
@@ -319,7 +316,6 @@ def build_problem(
     existing_teacher_slot = Counter()
     existing_class_slot = Counter()
     existing_teacher_day = Counter()
-    existing_class_subject_day = Counter()
     existing_assignment_slots = defaultdict(set)
     existing_class_subject_slots = defaultdict(set)
     existing_css = Counter()
@@ -331,9 +327,6 @@ def build_problem(
         existing_teacher_slot[(assignment.teacher_id, lesson.slot)] += 1
         existing_class_slot[(assignment.class_id, lesson.slot)] += 1
         existing_teacher_day[(assignment.teacher_id, day)] += 1
-        existing_class_subject_day[
-            (assignment.class_id, assignment.subject_id, day)
-        ] += 1
         existing_assignment_slots[assignment.id].add(lesson.slot)
         existing_class_subject_slots[(assignment.class_id, assignment.subject_id)].add(
             lesson.slot
@@ -474,7 +467,6 @@ def build_problem(
         assignments=assignments,
         assignment_by_id=assignment_by_id,
         teachers=teachers,
-        classes=classes,
         subjects=subjects,
         all_existing=all_existing,
         existing=existing,
@@ -484,8 +476,6 @@ def build_problem(
         existing_teacher_slot=existing_teacher_slot,
         existing_class_slot=existing_class_slot,
         existing_teacher_day=existing_teacher_day,
-        existing_class_subject_day=existing_class_subject_day,
         existing_assignment_slots=existing_assignment_slots,
-        existing_class_subject_slots=existing_class_subject_slots,
         existing_css=existing_css,
     )

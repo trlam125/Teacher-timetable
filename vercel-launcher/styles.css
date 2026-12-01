@@ -873,13 +873,6 @@ body.is-ready .brand-logo {
   }
 }
 
-@keyframes ready-dot {
-  to {
-    opacity: 0;
-    transform: scale(0.3);
-  }
-}
-
 @keyframes ready-logo {
   0% {
     transform: scale(1);

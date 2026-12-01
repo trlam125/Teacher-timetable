@@ -688,8 +688,6 @@ function renderSchedule(preserveScroll = false) {
 function lessonActionIcon(type) {
   const icons = {
     pin: '<svg class="lesson-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"></path><path d="M5 3h14"></path><path d="M6 3l2 7-3 4h14l-3-4 2-7"></path></svg>',
-    unlock: '<svg class="lesson-action-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M9 10V7a4 4 0 0 1 7.5-2"></path></svg>',
-    lock: '<svg class="lesson-lock-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>',
     close: '<svg class="lesson-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg>',
   };
   return icons[type] || "";
@@ -719,12 +717,14 @@ function lessonHtml(
   const unfixTitle = fixesWholeBlock
     ? "Bỏ cố định cả cặp tiết"
     : "Bỏ cố định tiết này";
+  const pinTitle = l.locked ? unfixTitle : fixTitle;
   const actions =
     window.READ_ONLY
       ? ""
-      : l.locked
-        ? `<button class="lesson-remove" title="${unfixTitle}" aria-label="${unfixTitle}" onclick="event.stopPropagation();unfixGroup(${a.id},${l.slot},this)">${lessonActionIcon("unlock")}</button>`
-        : `<button class="lesson-pin" title="${fixTitle}" aria-label="${fixTitle}" onclick="event.stopPropagation();setFixed(${a.id},${l.slot},this)">${lessonActionIcon("pin")}</button><button class="lesson-remove" title="${fixesWholeBlock ? "Gỡ cả cặp tiết" : "Gỡ tiết"}" aria-label="${fixesWholeBlock ? "Gỡ cả cặp tiết khỏi thời khóa biểu" : "Gỡ tiết khỏi thời khóa biểu"}" onclick="event.stopPropagation();removeLesson(${l.id})">${lessonActionIcon("close")}</button>`;
+      : `<button type="button" class="lesson-pin${l.locked ? " is-pinned" : ""}" title="${pinTitle}" aria-label="${pinTitle}" aria-pressed="${Boolean(l.locked)}" onclick="event.stopPropagation();${l.locked ? "unfixGroup" : "setFixed"}(${a.id},${l.slot},this)">${lessonActionIcon("pin")}</button>${l.locked ? "" : `<button type="button" class="lesson-remove" title="${fixesWholeBlock ? "Gỡ cả cặp tiết" : "Gỡ tiết"}" aria-label="${fixesWholeBlock ? "Gỡ cả cặp tiết khỏi thời khóa biểu" : "Gỡ tiết khỏi thời khóa biểu"}" onclick="event.stopPropagation();removeLesson(${l.id})">${lessonActionIcon("close")}</button>`}`;
+  const pinStatus = window.READ_ONLY && l.locked
+    ? `<span class="lesson-pin-status" title="Tiết đã ghim" role="img" aria-label="Tiết đã ghim">${lessonActionIcon("pin")}</span>`
+    : "";
   const tapPayload =
     !window.READ_ONLY && !l.locked
       ? ` data-tap-payload="${l.id}"`
@@ -742,7 +742,7 @@ function lessonHtml(
     ? `<b class="lesson-primary">${matrix ? esc(subjectName) : `${esc(className)} · ${esc(subjectName)}`}</b><small class="lesson-secondary">${esc(teacherName)}</small>`
     : `<b>${esc(subjectName)}</b><small>${esc(detail)}</small>`;
   const title = conflictText ? `${lessonTitle} | ${conflictText}` : lessonTitle;
-  return `<div class="lesson ${compact ? "lesson-overview lesson-compact" : ""} ${inCluster ? "lesson-cluster" : ""} ${conflictText ? "has-conflict" : ""} ${l.locked ? "lesson-is-locked" : ""} ${actions ? "lesson-has-actions" : ""}" data-search-text="${esc(searchText)}"${tapPayload} title="${esc(title)}">${content}${l.locked ? ` <span class="lesson-lock-status" title="Tiết cố định" aria-label="Tiết cố định">${lessonActionIcon("lock")}</span>` : ""}${conflictBadge}${actions}</div>`;
+  return `<div class="lesson ${compact ? "lesson-overview lesson-compact" : ""} ${inCluster ? "lesson-cluster" : ""} ${conflictText ? "has-conflict" : ""} ${l.locked ? "lesson-is-locked" : ""} ${actions ? "lesson-has-actions" : ""}" data-search-text="${esc(searchText)}"${tapPayload} title="${esc(title)}">${content}${pinStatus}${conflictBadge}${actions}</div>`;
 }
 
 // Highlight matching lessons without filtering the dataset or changing placement actions.

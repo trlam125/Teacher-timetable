@@ -31,8 +31,54 @@
   font-weight: 600;
 }
 
-.modal-form [data-homeroom-name][hidden] {
-  display: none;
+.modal-form .homeroom-picker > label {
+  margin-bottom: 7px;
+}
+
+.homeroom-combobox > input {
+  width: 100%;
+}
+
+.homeroom-suggestions {
+  margin-top: 4px;
+  max-height: min(180px, 30dvh);
+  overflow-y: auto;
+  border: 1px solid var(--input-border);
+  border-radius: 9px;
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+}
+
+.homeroom-suggestions > button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.homeroom-suggestions > button:hover,
+.homeroom-suggestions > button.is-active {
+  background: var(--soft);
+  box-shadow: inset 3px 0 var(--primary);
+}
+
+.homeroom-suggestions > button > small,
+.homeroom-hint {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.homeroom-hint {
+  margin-top: 7px;
 }
 
 .auth-card input,

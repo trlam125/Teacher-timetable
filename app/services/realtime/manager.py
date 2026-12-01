@@ -310,24 +310,6 @@ class RealtimeConnectionManager:
     def is_online(self, user_id: int) -> bool:
         return bool(self.online_user_ids_for({user_id}))
 
-    def online_user_ids(self) -> list[int]:
-        db = SessionLocal()
-        try:
-            return sorted(
-                set(
-                    db.scalars(
-                        select(RealtimeConnection.user_id)
-                        .where(RealtimeConnection.updated_at >= self._presence_cutoff())
-                        .distinct()
-                    ).all()
-                )
-            )
-        finally:
-            db.close()
-
-    def online_count(self) -> int:
-        return len(self.online_user_ids())
-
     def online_user_ids_for(self, allowed_user_ids: set[int]) -> list[int]:
         if not allowed_user_ids:
             return []
@@ -347,9 +329,6 @@ class RealtimeConnectionManager:
             )
         finally:
             db.close()
-
-    def online_count_for(self, allowed_user_ids: set[int]) -> int:
-        return len(self.online_user_ids_for(allowed_user_ids))
 
     async def _broadcast_local(
         self,
