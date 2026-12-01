@@ -616,7 +616,9 @@
 .auto-grade-matrix thead th:first-child {left:0;z-index:4;}
 .auto-grade-matrix input {width:63px;border:1px solid var(--line);background:var(--card-bg);color:var(--ink);border-radius:7px;text-align:center;padding:7px 3px;}
 .auto-grade-matrix input:focus {outline:2px solid #0d9488;outline-offset:1px;}
-.auto-grade-matrix tfoot td {position:sticky;bottom:0;background:var(--bg);z-index:2;}
+/* Pin the entire save row, including its label, above the scrolling subjects. */
+.auto-grade-matrix tfoot th,.auto-grade-matrix tfoot td {position:sticky;bottom:0;background:var(--bg);z-index:3;}
+.auto-grade-matrix tfoot th {z-index:4;}
 .auto-grade-save {font-size:12px;padding:6px 8px;white-space:nowrap;}
 .auto-grade-save.is-changed {border-color:#0d9488;color:#0d9488;}
 

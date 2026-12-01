@@ -2,6 +2,16 @@
 let constraintSaveInFlight = false;
 let globalSaveInFlight = false;
 let globalLockGradeId = null;
+function constraintVisibility() {
+  return $("#constraintVisibility")?.value || "all";
+}
+function changeConstraintVisibility() {
+  renderConstraintGrid({ preserveDraft: true });
+}
+function constraintDraftSlots(box = $("#constraintGrid")) {
+  return [...(box?.querySelectorAll('[data-cslot][data-own-blocked="true"]') || [])]
+    .map((cell) => Number(cell.dataset.cslot));
+}
 function syncConstraintSaveControls() {
   const scope = $("#lockScope");
   const lockDisabled = globalSaveInFlight || constraintSaveInFlight || globalLockGradeId == null;
@@ -11,6 +21,12 @@ function syncConstraintSaveControls() {
   });
   [$("#constraintType"), $("#constraintEntity")].forEach((el) => {
     if (el) el.disabled = constraintSaveInFlight;
+  });
+  const filter = $("#constraintVisibility");
+  if (filter) filter.disabled = constraintSaveInFlight || globalSaveInFlight;
+  const entityDisabled = constraintSaveInFlight || constraintVisibility() === "grade" || !$("#constraintEntity")?.value;
+  [$("#constraintSaveButton"), $("#constraintResetButton")].forEach((button) => {
+    if (button) button.disabled = entityDisabled;
   });
 }
 async function resetConstraintSection(section, button) {
@@ -22,6 +38,7 @@ async function resetConstraintSection(section, button) {
     entityType = $("#constraintType")?.value,
     entityId = $("#constraintEntity")?.value,
     gradeId = globalLockGradeId;
+  if (isEntity && constraintVisibility() === "grade") return;
   if (isEntity && !entityId) {
     showToast("Hãy chọn giáo viên hoặc lớp học trước.", "warning");
     return;
@@ -141,11 +158,7 @@ function syncConstraintDraftDirty() {
     (item) => item.id === Number(ent.value),
   ),
     saved = new Set((obj?.unavailable || []).map(Number)),
-    current = new Set(
-      [...document.querySelectorAll("[data-cslot].blocked")].map((cell) =>
-        Number(cell.dataset.cslot),
-      ),
-    );
+    current = new Set(constraintDraftSlots());
   constraintDraftDirty = !numberSetsEqual(saved, current);
   return constraintDraftDirty;
 }
@@ -161,8 +174,9 @@ function syncGlobalLocksDraftDirty() {
 }
 function toggleConstraintCell(cell) {
   // Inherited grade locks are changed in the grade lock editor.
-  if (constraintSaveInFlight || cell.classList.contains("global-locked")) return;
-  const blocked = !cell.classList.contains("blocked");
+  if (constraintSaveInFlight || constraintVisibility() === "grade" || cell.classList.contains("global-locked")) return;
+  const blocked = cell.dataset.ownBlocked !== "true";
+  cell.dataset.ownBlocked = String(blocked);
   cell.classList.toggle("blocked", blocked);
   cell.setAttribute("aria-pressed", blocked ? "true" : "false");
   const allGradesLocked = cell.dataset.allGradeLocked === "true";
@@ -190,7 +204,7 @@ function teacherConstraintGradeContext(teacherId) {
   return { grades: grades.map(grade => ({ ...grade, lockedSlots: new Set((grade.blocked_slots || []).map(Number)) })), hasUngradedClasses };
 }
 
-function teacherConstraintGradeLock(context, slot) {
+function teacherConstraintGradeLock(context, slot, editable = true) {
   const locked = context.grades.filter(grade => grade.lockedSlots.has(slot));
   const available = context.grades.filter(grade => !grade.lockedSlots.has(slot));
   const allLocked = locked.length > 0 && available.length === 0 && !context.hasUngradedClasses;
@@ -201,7 +215,7 @@ function teacherConstraintGradeLock(context, slot) {
     : `Vẫn có thể xếp cho ${otherTargets.join(", ")} nếu thỏa các ràng buộc khác.`;
   return {
     locked, allLocked,
-    hint: `Khóa khối: ${locked.map(grade => grade.name).join(", ")}. ${explanation} Bấm vào ô để đặt hoặc bỏ tiết tránh riêng của giáo viên.`,
+    hint: `Khóa khối: ${locked.map(grade => grade.name).join(", ")}. ${explanation}${editable ? " Bấm vào ô để đặt hoặc bỏ tiết tránh riêng của giáo viên." : ""}`,
   };
 }
 function ensureGlobalSessionLockPanel() {
@@ -426,6 +440,8 @@ function renderConstraintSelectors({ force = false } = {}) {
     ent = $("#constraintEntity");
   if (!type || !ent) return;
   const rows = type.value === "teacher" ? data.teachers : data.classes;
+  const entityFilter = $("#constraintVisibility")?.querySelector('[value="entity"]');
+  if (entityFilter) entityFilter.textContent = type.value === "teacher" ? "Chỉ tiết tránh giáo viên" : "Chỉ tiết tránh lớp";
   const old = ent.value;
   ent.innerHTML = opts(rows);
   if ([...ent.options].some((o) => o.value === old)) ent.value = old;
@@ -473,6 +489,7 @@ function renderConstraintGrid({ preserveDraft = false } = {}) {
   if (!ent?.value) {
     box.innerHTML =
       '<div class="empty-state">Hãy thêm giáo viên hoặc lớp học trước khi thiết lập tiết tránh.</div>';
+    syncConstraintSaveControls();
     return;
   }
   const obj = (type.value === "teacher" ? data.teachers : data.classes).find(
@@ -480,9 +497,12 @@ function renderConstraintGrid({ preserveDraft = false } = {}) {
   );
   if (!preserveDraft) box.dataset.editToken = obj?.availability_token || "";
   const isTeacher = type.value === "teacher";
+  const visibility = constraintVisibility();
+  const showGrades = visibility !== "entity";
+  const showOwn = visibility !== "grade";
   const teacherGrades = isTeacher ? teacherConstraintGradeContext(obj?.id) : null;
-  const blocked = preserveDraft
-    ? new Set([...box.querySelectorAll("[data-cslot].blocked")].map((cell) => Number(cell.dataset.cslot)))
+  const blocked = preserveDraft && box.querySelector("[data-cslot]")
+    ? new Set(constraintDraftSlots(box))
     : new Set((obj?.unavailable || []).map(Number)),
     gradeBlocked = new Set(type.value === "class"
       ? ((data.grades || []).find((grade) => grade.id === obj?.grade_id)?.blocked_slots || []).map(Number)
@@ -490,12 +510,17 @@ function renderConstraintGrid({ preserveDraft = false } = {}) {
     days = data.project.days,
     pps = data.project.periods,
     sessions = data.project.sessions;
-  const note = isTeacher
+  const contextNote = isTeacher
     ? (teacherGrades.grades.length
       ? `Khóa khối theo phân công của giáo viên: <b>${teacherGrades.grades.map(grade => esc(grade.name)).join(", ")}</b>. Nhãn <b>Khóa:</b> ghi rõ khối bị khóa ở từng tiết. Nếu chỉ một số khối bị khóa, giáo viên vẫn có thể dạy các khối còn lại khi thỏa ràng buộc. Bấm ô để đặt tiết tránh riêng; mở khóa khối ở bảng phía trên.`
       : "Giáo viên chưa có phân công cho lớp thuộc khối, nên chưa có khóa khối để hiển thị. Bấm ô để đặt tiết tránh riêng của giáo viên.")
     : "Ô <b>Khóa khối</b> của lớp được kế thừa từ bảng khóa lịch phía trên. Muốn mở, chọn khối tương ứng rồi bấm <b>Lưu khóa lịch</b>.";
-  let h = `<p class="constraint-global-lock-note">${note}</p><div class="timetable constraint-timetable" style="grid-template-columns:90px repeat(${days},minmax(110px,1fr))"><div class="cell head">Tiết</div>`;
+  const note = visibility === "grade"
+    ? `Chỉ xem khóa theo khối${isTeacher ? " của các lớp giáo viên đang được phân công" : " của lớp đang chọn"}. Tiết tránh riêng được ẩn; các thay đổi chưa lưu vẫn được giữ lại.`
+    : visibility === "entity"
+      ? `Chỉ hiển thị tiết tránh riêng của ${isTeacher ? "giáo viên" : "lớp"}. Khóa theo khối được ẩn ở chế độ này nhưng vẫn có hiệu lực khi xếp lịch.`
+      : contextNote;
+  let h = `<p class="constraint-global-lock-note">${note}</p><div class="timetable constraint-timetable ${showOwn ? "" : "constraint-grade-view"}" style="grid-template-columns:90px repeat(${days},minmax(110px,1fr))"><div class="cell head">Tiết</div>`;
   for (let d = 0; d < days; d++)
     h += `<div class="cell head">${["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"][d]}</div>`;
   for (let s = 0; s < sessions; s++)
@@ -503,12 +528,14 @@ function renderConstraintGrid({ preserveDraft = false } = {}) {
       h += `<div class="cell period">${sessions > 1 ? (s ? "C" : "S") + " " : ""}${p + 1}</div>`;
       for (let d = 0; d < days; d++) {
         const slot = d * (sessions * pps) + s * pps + p,
-          isBlocked = blocked.has(slot),
-          isInherited = gradeBlocked.has(slot),
-          teacherLock = isTeacher ? teacherConstraintGradeLock(teacherGrades, slot) : null,
+          isBlocked = showOwn && blocked.has(slot),
+          isInherited = showGrades && gradeBlocked.has(slot),
+          teacherLock = showGrades && isTeacher ? teacherConstraintGradeLock(teacherGrades, slot, showOwn) : null,
           allTeacherGradesLocked = teacherLock?.allLocked || false,
-          label = isInherited ? "Khóa khối" : (isBlocked ? "Tiết tránh" : allTeacherGradesLocked ? "Khóa khối" : "Có thể xếp"),
-          interactive = isInherited ? 'aria-disabled="true" tabindex="-1" title="Tiết đã khóa theo phạm vi; mở khóa ở bảng phía trên"' :
+          visibleBlocked = isInherited || isBlocked || allTeacherGradesLocked || (!showOwn && Boolean(teacherLock?.locked.length)),
+          label = !showOwn ? (isInherited || teacherLock?.locked.length ? "Khóa khối" : "Không khóa khối")
+            : isInherited ? "Khóa khối" : (isBlocked ? "Tiết tránh" : allTeacherGradesLocked ? "Khóa khối" : "Có thể xếp"),
+          interactive = !showOwn || isInherited ? `aria-disabled="true" tabindex="-1"${teacherLock?.locked.length ? "" : ' title="Khóa theo khối chỉ hiển thị để xem trong bảng này"'}` :
             `role="button" tabindex="0" aria-pressed="${isBlocked ? "true" : "false"}" onclick="toggleConstraintCell(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleConstraintCell(this)}"`;
         const teacherLockAttributes = teacherLock?.locked.length
           ? `data-all-grade-locked="${allTeacherGradesLocked}" data-grade-lock-hint="${esc(teacherLock.hint)}" title="${esc(teacherLock.hint)}" aria-label="${esc(`${label}. ${teacherLock.hint}`)}"`
@@ -517,15 +544,16 @@ function renderConstraintGrid({ preserveDraft = false } = {}) {
           ? `has-teacher-grade-locks ${allTeacherGradesLocked ? "all-teacher-grades-locked" : "some-teacher-grades-locked"}` : "";
         const teacherLockBadge = teacherLock?.locked.length
           ? `<small class="constraint-grade-lock-badge">Khóa: ${esc(teacherLock.locked.map(grade => grade.name).join(", "))}</small>` : "";
-        // Keep the entity-specific .blocked flag even when a grade lock
-        // overlaps it, so saving does not erase existing teacher/class rules.
-        h += `<div ${interactive} ${teacherLockAttributes} data-cslot="${slot}" class="cell available constraint-state-cell ${isBlocked ? "blocked" : ""} ${isInherited ? "global-locked" : ""} ${teacherLockClass}"><span class="constraint-state-stage"><span class="constraint-state-content ${isInherited || isBlocked || allTeacherGradesLocked ? "is-blocked" : "is-allowed"}">${constraintStateMarkup(isInherited || isBlocked || allTeacherGradesLocked, label)}</span></span>${teacherLockBadge}</div>`;
+        // Persist the entity draft separately from its filtered appearance.
+        h += `<div ${interactive} ${teacherLockAttributes} data-cslot="${slot}" data-own-blocked="${blocked.has(slot)}" class="cell available constraint-state-cell ${isBlocked ? "blocked" : ""} ${isInherited ? "global-locked" : ""} ${teacherLockClass}"><span class="constraint-state-stage"><span class="constraint-state-content ${visibleBlocked ? "is-blocked" : "is-allowed"}">${constraintStateMarkup(visibleBlocked, label)}</span></span>${teacherLockBadge}</div>`;
       }
     }
   h += "</div>";
   box.innerHTML = h;
+  syncConstraintSaveControls();
 }
 async function saveConstraints(button, { reset = false } = {}) {
+  if (constraintVisibility() === "grade") return;
   const idleLabel = reset ? "Xóa tiết tránh" : "Lưu ràng buộc";
   if (constraintSaveInFlight || globalSaveInFlight) {
     showInlineActionFeedback(button, "Đang lưu thay đổi. Vui lòng chờ một chút.", "info", 2400);
@@ -547,9 +575,7 @@ async function saveConstraints(button, { reset = false } = {}) {
     );
     return;
   }
-  const slots = reset ? [] : [...document.querySelectorAll("[data-cslot].blocked")].map(
-    (x) => Number(x.dataset.cslot),
-  );
+  const slots = reset ? [] : constraintDraftSlots();
   setInlineActionState(button, "loading", {
     idle: idleLabel,
     loading: "Đang lưu...",

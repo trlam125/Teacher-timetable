@@ -13,8 +13,15 @@
             <option value="class">Lớp</option>
         </select>
         <select id="constraintEntity"></select>
-        <button class="btn btn-danger" type="button" onclick="resetConstraintSection('entity',this)">Xóa tiết tránh</button>
-        <button class="btn" onclick="saveConstraints(this)">Lưu ràng buộc</button>
+        <label class="constraint-view-filter" for="constraintVisibility">Hiển thị
+            <select id="constraintVisibility" onchange="changeConstraintVisibility()" aria-controls="constraintGrid">
+                <option value="all">Tất cả ràng buộc</option>
+                <option value="grade">Chỉ khóa theo khối</option>
+                <option value="entity">Chỉ tiết tránh giáo viên</option>
+            </select>
+        </label>
+        <button id="constraintResetButton" class="btn btn-danger" type="button" onclick="resetConstraintSection('entity',this)">Xóa tiết tránh</button>
+        <button id="constraintSaveButton" class="btn" type="button" onclick="saveConstraints(this)">Lưu ràng buộc</button>
     </div>
     <div id="constraintGrid"></div>
 </section>

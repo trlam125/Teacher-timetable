@@ -1,5 +1,20 @@
 /* Manual scheduling tray, lesson controls and editor-specific states. */
 
+#constraints .constraint-toolbar {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.constraint-view-filter {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.constraint-timetable.constraint-grade-view .constraint-state-cell {
+  cursor: default;
+}
+
 .constraint-timetable .constraint-state-cell.has-teacher-grade-locks {
   align-content: center;
   gap: 5px;
