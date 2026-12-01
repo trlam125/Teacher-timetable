@@ -147,29 +147,29 @@ def validate_clone_source(db: Session, pid: int) -> dict[str, list]:
     """
     rows = {
         "departments": db.scalars(
-            select(Department).where(Department.project_id == pid)
+            select(Department).where(Department.project_id == pid).order_by(Department.id)
         ).all(),
-        "subjects": db.scalars(select(Subject).where(Subject.project_id == pid)).all(),
-        "teachers": db.scalars(select(Teacher).where(Teacher.project_id == pid)).all(),
+        "subjects": db.scalars(select(Subject).where(Subject.project_id == pid).order_by(Subject.id)).all(),
+        "teachers": db.scalars(select(Teacher).where(Teacher.project_id == pid).order_by(Teacher.id)).all(),
         "teacher_subjects": db.scalars(
-            select(TeacherSubject).where(TeacherSubject.project_id == pid)
+            select(TeacherSubject).where(TeacherSubject.project_id == pid).order_by(TeacherSubject.id)
         ).all(),
-        "grades": db.scalars(select(Grade).where(Grade.project_id == pid)).all(),
+        "grades": db.scalars(select(Grade).where(Grade.project_id == pid).order_by(Grade.id)).all(),
         "grade_requirements": db.scalars(
             select(GradeSubjectRequirement).where(
                 GradeSubjectRequirement.project_id == pid
-            )
+            ).order_by(GradeSubjectRequirement.id)
         ).all(),
         "classes": db.scalars(
-            select(SchoolClass).where(SchoolClass.project_id == pid)
+            select(SchoolClass).where(SchoolClass.project_id == pid).order_by(SchoolClass.id)
         ).all(),
         "assignments": db.scalars(
-            select(Assignment).where(Assignment.project_id == pid)
+            select(Assignment).where(Assignment.project_id == pid).order_by(Assignment.id)
         ).all(),
         "fixed_lessons": db.scalars(
-            select(FixedLesson).where(FixedLesson.project_id == pid)
+            select(FixedLesson).where(FixedLesson.project_id == pid).order_by(FixedLesson.id)
         ).all(),
-        "lessons": db.scalars(select(Lesson).where(Lesson.project_id == pid)).all(),
+        "lessons": db.scalars(select(Lesson).where(Lesson.project_id == pid).order_by(Lesson.id)).all(),
     }
 
     department_ids = {row.id for row in rows["departments"]}
@@ -289,38 +289,50 @@ def project_lessons_data(db: Session, project_id: int):
             ),
         }
         for row in db.scalars(
-            select(Lesson).where(Lesson.project_id == project_id)
+            select(Lesson).where(Lesson.project_id == project_id).order_by(Lesson.id)
         ).all()
     ]
+
+
+def _natural_entity_name_key(row):
+    """Sort numbered names naturally, with a stable tie-breaker for legacy names."""
+    return (
+        tuple((1, int(part)) if part.isdecimal() else (0, part.casefold())
+              for part in re.split(r"(\d+)", row.name)),
+        row.id,
+    )
 
 
 def ordered_project_grades(db: Session, project_id: int) -> list[Grade]:
     """Use stable natural ordering even after a grade row is updated."""
     grades = db.scalars(select(Grade).where(Grade.project_id == project_id)).all()
-    return sorted(grades, key=lambda grade: (
-        tuple((1, int(part)) if part.isdecimal() else (0, part.casefold())
-              for part in re.split(r"(\d+)", grade.name)),
-        grade.id,
-    ))
+    return sorted(grades, key=_natural_entity_name_key)
+
+
+def ordered_project_classes(db: Session, project_id: int) -> list[SchoolClass]:
+    """Keep class tables and selectors in the same order after every refresh."""
+    classes = db.scalars(select(SchoolClass).where(SchoolClass.project_id == project_id)).all()
+    return sorted(classes, key=_natural_entity_name_key)
 
 
 def project_data(db: Session, p: Project):
     revision = schedule_revision(db, p.id)
-    subs = db.scalars(select(Subject).where(Subject.project_id == p.id)).all()
-    teas = db.scalars(select(Teacher).where(Teacher.project_id == p.id)).all()
+    subs = sorted(
+        db.scalars(select(Subject).where(Subject.project_id == p.id)).all(),
+        key=lambda row: (subject_sort_key(row.name), row.id),
+    )
+    teas = db.scalars(select(Teacher).where(Teacher.project_id == p.id).order_by(Teacher.id)).all()
     grades = ordered_project_grades(db, p.id)
     grade_requirements = db.scalars(
         select(GradeSubjectRequirement).where(
             GradeSubjectRequirement.project_id == p.id
-        )
+        ).order_by(GradeSubjectRequirement.id)
     ).all()
-    classes = db.scalars(
-        select(SchoolClass).where(SchoolClass.project_id == p.id)
-    ).all()
+    classes = ordered_project_classes(db, p.id)
     assignments = db.scalars(
-        select(Assignment).where(Assignment.project_id == p.id)
+        select(Assignment).where(Assignment.project_id == p.id).order_by(Assignment.id)
     ).all()
-    lessons = db.scalars(select(Lesson).where(Lesson.project_id == p.id)).all()
+    lessons = db.scalars(select(Lesson).where(Lesson.project_id == p.id).order_by(Lesson.id)).all()
     fixed_slots = fixed_coverage_slots(db, p)
     sm = {x.id: x for x in subs}
     tm = {x.id: x for x in teas}
@@ -360,7 +372,7 @@ def project_data(db: Session, p: Project):
                 "name": x.name,
                 "short_name": x.short_name,
             }
-            for x in sorted(subs, key=lambda item: subject_sort_key(item.name))
+            for x in subs
         ],
         "teachers": [
             {
@@ -369,7 +381,7 @@ def project_data(db: Session, p: Project):
                 "availability_token": edit_token("availability", x),
                 "name": x.name,
                 "short_name": x.short_name,
-                "unavailable": list(parse_slots(x.unavailable_json)),
+                "unavailable": sorted(parse_slots(x.unavailable_json)),
                 "subject_ids": sorted(teacher_subject_map.get(x.id, [])),
             }
             for x in teas
@@ -405,7 +417,7 @@ def project_data(db: Session, p: Project):
                 "grade_id": x.grade_id,
                 "homeroom_teacher_id": x.homeroom_teacher_id,
                 "homeroom_teacher_name": tm[x.homeroom_teacher_id].name if x.homeroom_teacher_id in tm else x.homeroom_teacher_name,
-                "unavailable": list(parse_slots(x.unavailable_json)),
+                "unavailable": sorted(parse_slots(x.unavailable_json)),
             }
             for x in classes
         ],
@@ -479,18 +491,16 @@ def public_project_data(db: Session, p: Project):
     }
     teachers = {
         x.id: x
-        for x in db.scalars(select(Teacher).where(Teacher.project_id == p.id)).all()
+        for x in db.scalars(select(Teacher).where(Teacher.project_id == p.id).order_by(Teacher.id)).all()
     }
     classes = {
         x.id: x
-        for x in db.scalars(
-            select(SchoolClass).where(SchoolClass.project_id == p.id)
-        ).all()
+        for x in ordered_project_classes(db, p.id)
     }
     assignments = db.scalars(
-        select(Assignment).where(Assignment.project_id == p.id)
+        select(Assignment).where(Assignment.project_id == p.id).order_by(Assignment.id)
     ).all()
-    lessons = db.scalars(select(Lesson).where(Lesson.project_id == p.id)).all()
+    lessons = db.scalars(select(Lesson).where(Lesson.project_id == p.id).order_by(Lesson.id)).all()
     return {
         "schedule_revision": revision,
         "project": {
@@ -519,7 +529,7 @@ def public_project_data(db: Session, p: Project):
         ],
         "subjects": [
             {"id": item.id, "name": item.name, "short_name": item.short_name}
-            for item in sorted(subjects.values(), key=lambda entry: subject_sort_key(entry.name))
+            for item in sorted(subjects.values(), key=lambda entry: (subject_sort_key(entry.name), entry.id))
         ],
         "assignments": [
             {

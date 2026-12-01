@@ -393,7 +393,7 @@ function renderBulkAssignmentChoices(value) {
       .filter((item) => allowed.has(item.id))
       .sort((a, b) => a.name.localeCompare(b.name, "vi")),
     classes = [...data.classes].sort((a, b) =>
-      a.name.localeCompare(b.name, "vi"),
+      a.name.localeCompare(b.name, "vi", { numeric: true }) || a.id - b.id,
     );
   if (!subjects.length) {
     box.innerHTML =

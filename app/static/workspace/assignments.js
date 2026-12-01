@@ -151,7 +151,7 @@ function assignmentMissingRows() {
   }
   return result.sort(
     (a, b) =>
-      String(a.class_name).localeCompare(String(b.class_name), "vi") ||
+      String(a.class_name).localeCompare(String(b.class_name), "vi", { numeric: true }) ||
       String(a.subject_name).localeCompare(String(b.subject_name), "vi") ||
       String(a.issue_type).localeCompare(String(b.issue_type)),
   );
