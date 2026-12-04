@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Smart TKB Offline</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="app-header"><button id="back" class="icon-button" aria-label="Về danh sách bộ lịch" hidden>‹</button><div><strong>Smart TKB <span>Offline</span></strong><small id="subtitle">Dữ liệu trên điện thoại</small></div><span class="local-badge">Lưu tại máy</span></header>
+  <main id="main" tabindex="-1"><p>Đang mở dữ liệu…</p></main>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+</body>
+</html>

@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "SmartTKBAndroid"
 include(":app")
+include(":offline")

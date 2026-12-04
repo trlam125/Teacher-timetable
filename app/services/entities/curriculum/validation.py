@@ -9,7 +9,7 @@ from app.models import (
     Subject,
 )
 from collections import defaultdict
-from fastapi import HTTPException
+from app.domain_errors import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 

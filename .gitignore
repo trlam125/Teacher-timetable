@@ -1,5 +1,5 @@
 # Smart TKB: Python / FastAPI, Android WebView and Vercel.
-# Keep source code, migrations, tests, lockfiles and environment templates.
+# Keep source code, migrations, lockfiles and environment templates.
 
 # Environment variables and local credentials
 .env
@@ -38,6 +38,7 @@ __pycache__/
 *$py.class
 *.pyd
 *.so
+!android-webview/offline/src/main/jniLibs/*/libsmarttkb_cpsat.so
 .eggs/
 *.egg
 *.egg-info/
@@ -46,7 +47,8 @@ pip-wheel-metadata/
 build/
 dist/
 
-# Python test, type-checker and lint caches
+# Local tests and Python test, type-checker and lint caches
+/tests/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -80,6 +82,7 @@ pnpm-debug.log*
 .vercel/
 
 # Android / Gradle local configuration and build artifacts
+/artifacts/
 .gradle/
 .kotlin/
 .cxx/
@@ -95,6 +98,7 @@ mapping.txt
 native-debug-symbols.zip
 
 # Runtime data, diagnostics and temporary scheduling scripts
+/scripts/
 logs/
 tmp/
 temp/

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="loading_local_data">Đang mở dữ liệu trên điện thoại…</string>
+    <string name="load_failed">Không mở được dữ liệu. Dữ liệu đã lưu được giữ nguyên.\n%1$s</string>
+</resources>

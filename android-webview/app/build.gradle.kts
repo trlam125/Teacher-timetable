@@ -24,15 +24,20 @@ val appBaseUrl = sequenceOf(
 )
     .mapNotNull { value -> value?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() } }
     .firstOrNull()
-    ?: error("Missing APP_BASE_URL. Set it in ../.env, environment, or -PAPP_BASE_URL=https://...")
+    ?: ""
 
-require(appBaseUrl.startsWith("https://")) {
+require(appBaseUrl.isEmpty() || appBaseUrl.startsWith("https://")) {
     "APP_BASE_URL must use HTTPS: $appBaseUrl"
+}
+
+tasks.named("preBuild") {
+    doFirst { require(appBaseUrl.isNotEmpty()) { "Missing APP_BASE_URL for the online app" } }
 }
 
 android {
     namespace = "vn.smarttkb.app"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "vn.smarttkb.app"

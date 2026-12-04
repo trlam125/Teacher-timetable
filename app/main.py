@@ -15,6 +15,7 @@ from app.routers.chatbot import router as chatbot_router
 from app.routers.constraints import router as constraints_router
 from app.routers.entities import router as entities_router
 from app.routers.notifications import router as notifications_router
+from app.routers.offline_transfer import transfer_app
 from app.routers.projects import router as projects_router
 from app.routers.project_changes import router as project_changes_router
 from app.routers.schedule import router as schedule_router
@@ -66,6 +67,8 @@ def create_app() -> FastAPI:
         ws_event_burst=settings.WS_EVENT_BURST,
     )
     app.mount("/static", StaticFiles(directory="app/static"), name="static")
+    # A separate native-token protocol; web form CSRF protection stays unchanged.
+    app.mount("/api/offline-transfer", transfer_app)
     register_exception_handlers(app)
     app.include_router(system_router)
     app.include_router(auth_router)

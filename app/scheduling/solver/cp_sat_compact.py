@@ -29,7 +29,10 @@ def compact_task_groups(problem):
 
 def compact_capacity_shortfall(problem, groups, domains, budget):
     """Bound omissions by matching each resource's demand to its available slots."""
-    from ortools.graph.python import max_flow
+    try:
+        from ortools.graph.python import max_flow
+    except ImportError:
+        from app.offline import flow as max_flow
 
     deficits = []
     for field in ("teacher_id", "class_id"):
@@ -68,7 +71,10 @@ def solve_compact_cp_sat(problem, budget, *, allow_partial=False, incumbent=None
     grouped = compact_task_groups(problem)
     if grouped is None:
         return None
-    from ortools.sat.python import cp_model
+    from .cp_sat import load_cp_sat
+    cp_model = load_cp_sat()
+    if cp_model is None:
+        return None
 
     groups, domains = grouped
     phase_budget = SearchBudget(min(budget.deadline, phase_deadline or budget.deadline))

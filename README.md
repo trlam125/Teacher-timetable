@@ -36,6 +36,8 @@ Khởi động lại ứng dụng sau khi cập nhật để tự tạo bảng l
 
 ## Công nghệ
 
+Bản Android offline **0.2-preview** nằm trong module `android-webview/offline`, có CP-SAT chạy trên máy, sửa/đối chiếu tệp theo định mức và chọn bản dự phòng khi nhập online. Xem [trạng thái, APK, cách build và phạm vi kiểm thử](android-webview/offline/README.md). Nhập/đồng bộ xác minh email mỗi lượt; app offline không yêu cầu đăng nhập. Backend được giữ để chủ dự án tự triển khai.
+
 - **Backend:** FastAPI, SQLAlchemy
 - **Database:** PostgreSQL
 - **Frontend:** HTML, CSS, JavaScript, Jinja2

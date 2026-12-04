@@ -16,8 +16,14 @@ def scheduler_runtime_diagnostics() -> dict:
         ortools_version = None
     load_error = None
     try:
-        from ortools.sat.python import cp_model
-        cp_model.CpModel()
+        from .cp_sat import load_cp_sat
+        cp_model = load_cp_sat()
+        if cp_model is None:
+            load_error = "Unavailable"
+        else:
+            cp_model.CpModel()
+            if cp_model.__name__ == "app.offline.cpsat":
+                ortools_version = "9.12.4544 (Android C++ JNI)"
     except (ImportError, OSError) as exc:
         load_error = type(exc).__name__
     return {

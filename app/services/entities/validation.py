@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from fastapi import HTTPException
+from app.domain_errors import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 

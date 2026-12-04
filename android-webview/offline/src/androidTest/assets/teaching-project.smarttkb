@@ -1,0 +1,19 @@
+{
+  "format": "vn.smarttkb.project",
+  "version": 1,
+  "project": {"name": "Lịch kiểm thử Android", "school_name": "Trường thử", "days": 3, "sessions": 1, "periods_per_session": 4, "blocked_slots_json": "[]"},
+  "post_schedule_editing": false,
+  "tables": {
+    "departments": [],
+    "subjects": [{"id": 1, "name": "Toán", "short_name": "Toán", "max_consecutive": 2}],
+    "teachers": [{"id": 1, "department_id": null, "name": "Nguyễn An", "short_name": "An", "max_periods_day": 5, "unavailable_json": "[]"}],
+    "teacher_subjects": [{"id": 1, "teacher_id": 1, "subject_id": 1}],
+    "grades": [],
+    "grade_subject_requirements": [],
+    "classes": [{"id": 1, "grade_id": null, "name": "6A1", "homeroom_teacher_id": null, "homeroom_teacher_name": "", "unavailable_json": "[]"}],
+    "assignments": [{"id": 1, "class_id": 1, "subject_id": 1, "teacher_id": 1, "periods_per_week": 3, "block_mode": "max_two_consecutive", "consecutive_pattern": ""}],
+    "fixed_lessons": [],
+    "lessons": [],
+    "teacher_preferences": []
+  }
+}

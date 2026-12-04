@@ -6,6 +6,7 @@ from functools import cache, partial
 import logging
 import os
 import time
+import sys
 
 from .cp_sat_compact import compact_task_groups, solve_compact_cp_sat
 from .cp_sat_constraints import add_subject_session_constraints
@@ -20,6 +21,11 @@ logger = logging.getLogger("smart_tkb")
 @cache
 def load_cp_sat():
     """Load the native solver before the first timed HTTP request."""
+    if sys.platform == "android" or hasattr(sys, "getandroidapilevel"):
+        from app.offline import cpsat
+        from java import jclass
+        jclass("vn.smarttkb.offline.NativeCpSat").ensureLoaded()
+        return cpsat
     try:
         from ortools.sat.python import cp_model
     except (ImportError, OSError) as exc:

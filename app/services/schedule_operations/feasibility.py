@@ -15,7 +15,7 @@ from collections import Counter, defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from types import SimpleNamespace
-from fastapi import HTTPException
+from app.domain_errors import HTTPException
 from app.services.schedule_operations.blocks import fixed_coverage_slots
 
 

@@ -1,0 +1,50 @@
+{
+  "ortools": "9.12.4544",
+  "ndk": "27.2.12479018",
+  "api": 24,
+  "protobuf": "29.3",
+  "libraries": {
+    "arm64-v8a": {
+      "bytes": 7834624,
+      "sha256": "b2ca0837cc8bc3485560a6dac17cc5b73b2d5acd5db787b21ffccc1b04fbbbaf"
+    },
+    "x86_64": {
+      "bytes": 8548344,
+      "sha256": "e6f55d277ac5caf62131998b903623f2da4218e79a1e776ba6940c448a1eb2ca"
+    }
+  },
+  "sources": [
+    {
+      "name": "zlib",
+      "url": "https://github.com/madler/zlib/archive/refs/tags/v1.3.1.zip",
+      "sha256": "50b24b47bf19e1f35d2a21ff36d2a366638cdf958219a66f30ce0861201760e6",
+      "cmake_key": "ZLIB",
+      "patch": "ZLIB-v1.3.1.patch"
+    },
+    {
+      "name": "absl",
+      "url": "https://github.com/abseil/abseil-cpp/archive/refs/tags/20240722.0.zip",
+      "sha256": "95e90be7c3643e658670e0dd3c1b27092349c34b632c6e795686355f67eca89f",
+      "cmake_key": "ABSL",
+      "patch": "abseil-cpp-20240722.0.patch"
+    },
+    {
+      "name": "protobuf",
+      "url": "https://github.com/protocolbuffers/protobuf/archive/refs/tags/v29.3.zip",
+      "sha256": "85803e01f347141e16a2f770213a496f808fff9f0138c7c0e0c9dfa708b0da92",
+      "cmake_key": "PROTOBUF",
+      "patch": "protobuf-v29.3.patch"
+    },
+    {
+      "name": "eigen",
+      "url": "https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.zip",
+      "sha256": "eba3f3d414d2f8cba2919c78ec6daab08fc71ba2ba4ae502b7e5d4d99fc02cda",
+      "cmake_key": "EIGEN3",
+      "patch": "eigen3-3.4.0.patch"
+    }
+  ],
+  "patches": "OR-Tools bundled CMake patches; static linkage and external matching host protoc only",
+  "ortools_source_sha256": "f630949285206c7b85f66e4d9549be366ad51467832286109a8c3bc5ed1b1471",
+  "ndk_verification": "HTTPS + ZIP entry CRC + recorded SHA256, not full archive hash",
+  "ndk_tool_manifest_sha256": "2dab4b52e47504b6f36b98e58b8a1d6efabd559c8ba79a9444c4a61abf593223"
+}
