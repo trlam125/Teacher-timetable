@@ -100,9 +100,19 @@ async function activateWorkspaceTab(tabName, options = {}) {
   const prefersReduced = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
   ).matches;
+  const disableEffects = document.documentElement.classList.contains("disable-effects");
 
-  // Immediate mode for first load, reduced motion, or missing elements
-  if (!tabOld || !tabNew || !stage || prefersReduced || options.immediate) {
+  const renderTabContent = () => {
+    if (tabName === "schedule") {
+      if (typeof ensureScheduleRendered === "function") ensureScheduleRendered();
+      else renderSchedule(false, { force: true });
+    }
+    if (tabName === "constraints") renderConstraintSelectors({ force: true });
+    if (tabName === "preferences") loadPreferenceInbox();
+  };
+
+  // Immediate mode for first load, reduced motion, disabled effects, or missing elements
+  if (!tabOld || !tabNew || !stage || prefersReduced || disableEffects || options.immediate) {
     document
       .querySelectorAll(".tab")
       .forEach((x) =>
@@ -113,16 +123,12 @@ async function activateWorkspaceTab(tabName, options = {}) {
         ),
       );
     if (tabNew) tabNew.classList.add("active");
-    if (tabName === "schedule") renderSchedule();
-    if (tabName === "constraints") renderConstraintSelectors({ force: true });
-    if (tabName === "preferences") loadPreferenceInbox();
+    renderTabContent();
     return true;
   }
 
   // Pre-render hooks so content is ready as it slides in
-  if (tabName === "schedule") renderSchedule();
-  if (tabName === "constraints") renderConstraintSelectors({ force: true });
-  if (tabName === "preferences") loadPreferenceInbox();
+  renderTabContent();
 
   // Reset scroll of the incoming tab to the top so it enters cleanly
   tabNew.scrollTop = 0;
@@ -140,25 +146,13 @@ async function activateWorkspaceTab(tabName, options = {}) {
   const endOldY = isMovingDown ? "-100%" : "100%";
   const shadowClass = isMovingDown ? "shadow-top" : "shadow-bottom";
 
-  // Pre-set offscreen transform, opacity fade, and soft blur BEFORE displaying
-  tabNew.style.transform = `translateY(${startNewY})`;
-  tabNew.style.opacity = "0.2";
-  tabNew.style.filter = "blur(3px)";
-
-  tabOld.style.transform = "translateY(0)";
-  tabOld.style.opacity = "1";
-  tabOld.style.filter = "blur(0px)";
-
   tabOld.classList.remove("active");
   tabOld.classList.add("is-sliding-out");
 
   tabNew.classList.add("active", "is-sliding-in", shadowClass);
 
-  // Force reflow so browser commits the initial state
-  void tabNew.offsetHeight;
-
-  const duration = 420;
-  const easing = "cubic-bezier(0.76, 0, 0.24, 1)";
+  const duration = 260;
+  const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
 
   let animOld = null;
   let animNew = null;
@@ -179,12 +173,10 @@ async function activateWorkspaceTab(tabName, options = {}) {
     }
     tabOld.style.transform = "";
     tabOld.style.opacity = "";
-    tabOld.style.filter = "";
     tabOld.style.transition = "";
 
     tabNew.style.transform = "";
     tabNew.style.opacity = "";
-    tabNew.style.filter = "";
     tabNew.style.transition = "";
 
     tabOld.classList.remove("is-sliding-out");
@@ -197,40 +189,35 @@ async function activateWorkspaceTab(tabName, options = {}) {
   if (typeof tabNew.animate === "function") {
     animOld = tabOld.animate(
       [
-        { transform: "translateY(0)", opacity: 1, filter: "blur(0px)" },
-        {
-          transform: `translateY(${endOldY})`,
-          opacity: 0.2,
-          filter: "blur(3px)",
-        },
+        { transform: "translateY(0)", opacity: 1 },
+        { transform: `translateY(${endOldY})`, opacity: 0.2 },
       ],
       { duration, easing, fill: "forwards" },
     );
 
     animNew = tabNew.animate(
       [
-        {
-          transform: `translateY(${startNewY})`,
-          opacity: 0.2,
-          filter: "blur(3px)",
-        },
-        { transform: "translateY(0)", opacity: 1, filter: "blur(0px)" },
+        { transform: `translateY(${startNewY})`, opacity: 0.2 },
+        { transform: "translateY(0)", opacity: 1 },
       ],
       { duration, easing, fill: "forwards" },
     );
 
     animNew.onfinish = cleanup;
   } else {
-    tabOld.style.transition = `transform ${duration}ms ${easing}, opacity ${duration}ms ${easing}, filter ${duration}ms ${easing}`;
-    tabNew.style.transition = `transform ${duration}ms ${easing}, opacity ${duration}ms ${easing}, filter ${duration}ms ${easing}`;
+    tabNew.style.transform = `translateY(${startNewY})`;
+    tabNew.style.opacity = "0.2";
+    tabOld.style.transform = "translateY(0)";
+    tabOld.style.opacity = "1";
+    void tabNew.offsetHeight;
+    tabOld.style.transition = `transform ${duration}ms ${easing}, opacity ${duration}ms ${easing}`;
+    tabNew.style.transition = `transform ${duration}ms ${easing}, opacity ${duration}ms ${easing}`;
     requestAnimationFrame(() => {
       tabOld.style.transform = `translateY(${endOldY})`;
       tabOld.style.opacity = "0.2";
-      tabOld.style.filter = "blur(3px)";
 
       tabNew.style.transform = "translateY(0)";
       tabNew.style.opacity = "1";
-      tabNew.style.filter = "blur(0px)";
       setTimeout(cleanup, duration + 20);
     });
   }

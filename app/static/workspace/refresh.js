@@ -1,10 +1,21 @@
 // Scrollable containers can be replaced by renderAll() (assignment matrices,
 // curriculum grid, timetable and entity tables). Remember their relative DOM
 // paths inside the active tab so their scroll positions survive replacement.
+const WORKSPACE_NESTED_SCROLL_SELECTOR = [
+  ".unscheduled-tray",
+  "#assignmentCoverage",
+  ".schedule-details-scroll",
+  ".auto-assignment-scroller",
+  ".global-slot-lock-grid",
+  ".assignment-pick-list",
+  ".entity-table-shell",
+  "#assignmentTable",
+].join(",");
+
 function captureWorkspaceNestedScroll(tab) {
   if (!tab) return [];
   const result = [];
-  for (const element of tab.querySelectorAll("*")) {
+  for (const element of tab.querySelectorAll(WORKSPACE_NESTED_SCROLL_SELECTOR)) {
     const top = element.scrollTop;
     const left = element.scrollLeft;
     if (top <= 0 && left <= 0) continue;

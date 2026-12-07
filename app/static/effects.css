@@ -25,6 +25,10 @@ body {
   background-attachment: fixed;
 }
 
+body.workspace-viewport {
+  background-attachment: scroll;
+}
+
 body::before {
   content: "";
   position: fixed;
@@ -2215,7 +2219,7 @@ body.workspace-viewport .content {
   pointer-events: none !important;
   z-index: 1 !important;
   overflow-y: hidden !important;
-  will-change: transform, opacity, filter;
+  will-change: transform, opacity;
   background: var(--bg);
 }
 
@@ -2227,7 +2231,7 @@ body.workspace-viewport .content {
   height: 100% !important;
   z-index: 2 !important;
   overflow-y: hidden !important;
-  will-change: transform, opacity, filter;
+  will-change: transform, opacity;
   background: var(--bg);
 }
 
@@ -2381,6 +2385,17 @@ html.disable-effects *::after {
   transition-duration: 0.001ms !important;
   transition-delay: 0s !important;
   scroll-behavior: auto !important;
+}
+
+html.disable-effects .appbar,
+html.disable-effects .sidebar,
+html.disable-effects .stats article,
+html.disable-effects .project-card,
+html.disable-effects .manual-tray-panel,
+html.disable-effects .global-session-locks,
+html.disable-effects .preference-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 html.disable-effects .brand-motion-logo .logo-outline,

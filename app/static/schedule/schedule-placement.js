@@ -31,48 +31,106 @@ function showPlacementConflict(slot, message) {
 // Placement validity is authoritative on the server. The browser only renders
 // /placement-options and surfaces the mutation endpoint's validation message.
 
-function scheduleAvoidReason(slot, cellClassId = null) {
+function buildScheduleAvoidContext() {
   let assignment = null;
   const payload = typeof activeTapAssign !== "undefined" ? activeTapAssign?.payload : null;
   if (payload?.startsWith("assignment:")) {
-    assignment = data.assignments.find((row) => row.id === Number(payload.slice(11)));
+    assignment = (data.assignments || []).find((row) => row.id === Number(payload.slice(11))) || null;
   } else if (/^\d+$/.test(payload || "")) {
-    const lesson = data.lessons.find((row) => row.id === Number(payload));
-    assignment = data.assignments.find((row) => row.id === lesson?.assignment_id);
+    const lesson = (data.lessons || []).find((row) => row.id === Number(payload));
+    if (lesson) {
+      assignment = (data.assignments || []).find((row) => row.id === lesson.assignment_id) || null;
+    }
   }
   const view = $("#viewType")?.value;
   const entityId = Number($("#viewEntity")?.value);
   const teacherId = assignment?.teacher_id ?? (view === "teacher" ? entityId : null);
-  const classId = cellClassId ?? assignment?.class_id ?? (view === "class" ? entityId : null);
-  const teacher = (data.teachers || []).find((row) => row.id === teacherId);
-  const schoolClass = (data.classes || []).find((row) => row.id === classId);
+  const defaultClassId = assignment?.class_id ?? (view === "class" ? entityId : null);
+
+  const teacher = teacherId != null
+    ? (data.teachers || []).find((row) => Number(row.id) === Number(teacherId))
+    : null;
+  const teacherUnavailable = teacher?.unavailable?.length
+    ? new Set(teacher.unavailable.map(Number))
+    : null;
+  const teacherReason = teacherUnavailable
+    ? `Giáo viên ${teacher.name} đã đặt tránh tiết này.`
+    : "";
+
+  const gradeById = new Map();
+  for (const grade of data.grades || []) {
+    if (!grade.blocked_slots?.length) continue;
+    gradeById.set(Number(grade.id), {
+      reason: `${grade.name} đã khóa tiết này.`,
+      blocked: new Set(grade.blocked_slots.map(Number)),
+    });
+  }
+
+  const classById = new Map();
+  for (const schoolClass of data.classes || []) {
+    const unavailable = schoolClass.unavailable?.length
+      ? new Set(schoolClass.unavailable.map(Number))
+      : null;
+    const gradeInfo = gradeById.get(Number(schoolClass.grade_id)) || null;
+    if (!unavailable && !gradeInfo) continue;
+    classById.set(Number(schoolClass.id), {
+      unavailable,
+      classReason: unavailable ? `Lớp ${schoolClass.name} đã đặt tránh tiết này.` : "",
+      gradeInfo,
+    });
+  }
+
+  return { teacherUnavailable, teacherReason, classById, defaultClassId };
+}
+
+function scheduleAvoidReason(slot, cellClassId = null, context = null) {
+  const ctx = context || buildScheduleAvoidContext();
+  const classId = cellClassId ?? ctx.defaultClassId;
+  const classInfo = classId != null ? ctx.classById.get(Number(classId)) : null;
+  const hasTeacher = ctx.teacherUnavailable ? ctx.teacherUnavailable.has(slot) : false;
+  const hasClass = classInfo?.unavailable ? classInfo.unavailable.has(slot) : false;
+  const hasGrade = classInfo?.gradeInfo ? classInfo.gradeInfo.blocked.has(slot) : false;
+  if (!hasTeacher && !hasClass && !hasGrade) return "";
   const reasons = [];
-  if ((teacher?.unavailable || []).some((value) => Number(value) === slot))
-    reasons.push(`Giáo viên ${teacher.name} đã đặt tránh tiết này.`);
-  if ((schoolClass?.unavailable || []).some((value) => Number(value) === slot))
-    reasons.push(`Lớp ${schoolClass.name} đã đặt tránh tiết này.`);
-  const grade = (data.grades || []).find((row) => row.id === schoolClass?.grade_id);
-  if ((grade?.blocked_slots || []).some((value) => Number(value) === slot))
-    reasons.push(`${grade.name} đã khóa tiết này.`);
+  if (hasTeacher) reasons.push(ctx.teacherReason);
+  if (hasClass) reasons.push(classInfo.classReason);
+  if (hasGrade) reasons.push(classInfo.gradeInfo.reason);
   return reasons.join(" ");
 }
 
 function markScheduleAvoidSlots() {
-  document.querySelectorAll("#scheduleGrid .cell.available[data-slot]").forEach((cell) => {
-    const reason = scheduleAvoidReason(Number(cell.dataset.slot), cell.dataset.classId ? Number(cell.dataset.classId) : null);
-    cell.classList.toggle("entity-unavailable-slot", Boolean(reason));
-    if (reason) {
+  const grid = document.getElementById("scheduleGrid");
+  if (!grid) return;
+  const cells = grid.querySelectorAll(".cell.available[data-slot]");
+  if (!cells.length) return;
+  const ctx = buildScheduleAvoidContext();
+  for (const cell of cells) {
+    const slot = Number(cell.dataset.slot);
+    const cellClassId = cell.dataset.classId ? Number(cell.dataset.classId) : null;
+    const reason = scheduleAvoidReason(slot, cellClassId, ctx);
+    const prevReason = cell.dataset.avoidReason || "";
+    const hasReason = Boolean(reason);
+    if (!hasReason && !prevReason && !cell.classList.contains("entity-unavailable-slot")) {
+      continue;
+    }
+    if (hasReason && reason === prevReason && cell.classList.contains("entity-unavailable-slot")) {
+      continue;
+    }
+    cell.classList.toggle("entity-unavailable-slot", hasReason);
+    if (hasReason) {
       cell.dataset.avoidReason = reason;
-      cell.setAttribute("tabindex", "0");
-      cell.setAttribute("role", "button");
-      cell.setAttribute("aria-label", "Tiết tránh. Bấm để xem lý do.");
-    } else if (cell.dataset.avoidReason) {
+      if (cell.getAttribute("tabindex") !== "0") cell.setAttribute("tabindex", "0");
+      if (cell.getAttribute("role") !== "button") cell.setAttribute("role", "button");
+      if (cell.getAttribute("aria-label") !== "Tiết tránh. Bấm để xem lý do.") {
+        cell.setAttribute("aria-label", "Tiết tránh. Bấm để xem lý do.");
+      }
+    } else if (prevReason) {
       delete cell.dataset.avoidReason;
       cell.removeAttribute("tabindex");
       cell.removeAttribute("role");
       cell.removeAttribute("aria-label");
     }
-  });
+  }
 }
 
 let placementOptionsRequestSerial = 0;
@@ -115,8 +173,34 @@ function applyPlacementTargetOptions(validSlots, message = "") {
   const workspace = document.querySelector(".workspace");
   workspace?.classList.remove("placement-options-loading");
   workspace?.classList.add("placement-options-ready");
-  document
-    .querySelectorAll("#scheduleGrid .cell.available[data-slot]")
+  const grid = document.getElementById("scheduleGrid");
+  if (!grid) return;
+  const matrix = grid.querySelector(".class-matrix-timetable");
+  const targetClassId = matrix ? selectedPlacementClassId() : null;
+  if (matrix && targetClassId != null) {
+    grid
+      .querySelectorAll(".cell.available.placement-valid-slot, .cell.available.placement-invalid-slot")
+      .forEach((cell) => {
+        if (Number(cell.dataset.classId) !== targetClassId) {
+          cell.classList.remove("placement-valid-slot", "placement-invalid-slot");
+          delete cell.dataset.placementInvalidReason;
+        }
+      });
+    const invalidFallback = message || "Ô này không hợp lệ với các ràng buộc hiện tại.";
+    grid
+      .querySelectorAll(`.matrix-class-slot[data-class-id="${targetClassId}"]`)
+      .forEach((cell) => {
+        const slot = Number(cell.dataset.slot);
+        const allowed = valid.has(slot);
+        cell.classList.toggle("placement-valid-slot", allowed);
+        cell.classList.toggle("placement-invalid-slot", !allowed);
+        if (!allowed) cell.dataset.placementInvalidReason = invalidFallback;
+        else delete cell.dataset.placementInvalidReason;
+      });
+    return;
+  }
+  grid
+    .querySelectorAll(".cell.available[data-slot]")
     .forEach((cell) => {
       const slot = Number(cell.dataset.slot);
       const allowed = valid.has(slot) && matrixCellAcceptsPlacement(cell);
@@ -151,7 +235,9 @@ async function loadPlacementOptionsForTap(payload, moveScope = null) {
   workspace?.classList.remove("placement-options-ready");
   workspace?.classList.add("placement-options-loading");
   document
-    .querySelectorAll("#scheduleGrid .cell.available[data-slot]")
+    .querySelectorAll(
+      "#scheduleGrid .cell.available.placement-valid-slot, #scheduleGrid .cell.available.placement-invalid-slot",
+    )
     .forEach((cell) =>
       cell.classList.remove("placement-valid-slot", "placement-invalid-slot"),
     );

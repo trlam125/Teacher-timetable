@@ -36,6 +36,17 @@
   border-color: var(--line) !important;
 }
 
+.tap-target-schedule.placement-options-ready .class-matrix-timetable .matrix-class-slot:not(.placement-valid-slot) {
+  cursor: not-allowed;
+  opacity: 0.48;
+  filter: none;
+}
+
+.tap-target-schedule.placement-options-ready .class-matrix-timetable .matrix-class-slot:not(.placement-valid-slot):hover {
+  background: inherit !important;
+  border-color: var(--line) !important;
+}
+
 .tap-target-schedule.placement-scope-pending .timetable .cell.available {
   cursor: default;
 }

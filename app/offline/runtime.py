@@ -15,10 +15,10 @@ import threading
 import time
 from contextlib import contextmanager
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 
-from app.models import Assignment, FixedLesson, Lesson
-from app.offline.bundle import BundleError, FORMAT, MAX_BYTES, MODELS, canonical, export_project, read_bundle, revision, validate_bundle
+from app.models import Assignment, Lesson
+from app.offline.bundle import BundleError, FORMAT, MAX_BYTES, MODELS, canonical, export_project, read_bundle, validate_bundle
 from app.offline.validation import integrity, project_database
 
 
@@ -238,7 +238,7 @@ class Runtime:
                 assignment = db.get(Assignment, options["assignment_id"])
                 if not assignment:
                     raise BundleError("Không tìm thấy phân công.")
-                from app.scheduling.rules import assignment_groups, required_double_block_state
+                from app.scheduling.rules import required_double_block_state
                 existing = db.scalars(select(Lesson).where(Lesson.assignment_id == assignment.id)).all()
                 sizes = required_double_block_state(project, assignment, existing).get("missing_sizes", []) if assignment.block_mode == "required_double" else [1]
                 if len(existing) >= assignment.periods_per_week or not sizes:

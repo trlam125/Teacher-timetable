@@ -420,51 +420,6 @@ async function copyShare(button) {
   }
 }
 
-function markGlobalBlockedSlots() {
-  const blocked = new Set(data.project.blocked_slots || []),
-    sessions = data.project.sessions,
-    pps = data.project.periods,
-    ppd = sessions * pps;
-
-  document.querySelectorAll("[data-slot]").forEach((cell) => {
-    cell.classList.remove("global-locked-slot");
-    cell.removeAttribute("aria-disabled");
-    delete cell.dataset.globalLocked;
-    cell.querySelectorAll(".global-lock-label").forEach((label) => label.remove());
-    cell.title = cell.dataset.conflictTitle || "";
-  });
-
-  for (const slot of blocked) {
-    const day = Math.floor(slot / ppd),
-      inside = slot % ppd,
-      session = Math.floor(inside / pps),
-      start = day * ppd + session * pps,
-      wholeSession = Array.from(
-        { length: pps },
-        (_, index) => start + index,
-      ).every((value) => blocked.has(value)),
-      label = wholeSession ? "KHÓA BUỔI" : "KHÓA TIẾT",
-      lockTitle = wholeSession ? "Buổi này đã bị khóa" : "Tiết này đã bị khóa";
-    document.querySelectorAll(`[data-slot="${slot}"]`).forEach((cell) => {
-      cell.classList.add("global-locked-slot");
-      cell.dataset.globalLocked = "true";
-      cell.setAttribute("aria-disabled", "true");
-      const conflictTitle = cell.dataset.conflictTitle || "";
-      cell.title = conflictTitle ? `${lockTitle} · ${conflictTitle}` : lockTitle;
-      cell.insertAdjacentHTML(
-        "afterbegin",
-        `<span class="global-lock-label">${label}</span>`,
-      );
-    });
-  }
-}
-
-const renderScheduleWithoutGlobalLocks = renderSchedule;
-renderSchedule = function (...args) {
-  renderScheduleWithoutGlobalLocks(...args);
-  markGlobalBlockedSlots();
-  markScheduleAvoidSlots();
-};
 if (window.READ_ONLY) {
   renderScheduleSelectors();
 } else {
@@ -613,18 +568,19 @@ function syncTapAssignSelectionHighlight() {
     .forEach((el) => el.classList.remove("selected-for-assign"));
   if (!activeTapAssign) return;
   const payload = activeTapAssign.payload;
-  const direct = [...document.querySelectorAll("[data-tap-payload]")].filter(
-    (el) => el.dataset.tapPayload === payload,
-  );
-  direct.forEach((el) => el.classList.add("selected-for-assign"));
+  const escapedPayload = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(payload) : payload.replace(/"/g, '\\"');
+  document
+    .querySelectorAll(`[data-tap-payload="${escapedPayload}"]`)
+    .forEach((el) => el.classList.add("selected-for-assign"));
 
   if (!/^\d+$/.test(payload || "")) return;
   const run = requiredDoubleBlockLessons(Number(payload));
   if (run.length <= 1 || activeTapAssign.moveScope === "single") return;
-  const ids = new Set(run.map((row) => String(row.id)));
-  document.querySelectorAll(".lesson[data-tap-payload]").forEach((el) => {
-    if (ids.has(el.dataset.tapPayload)) el.classList.add("selected-for-assign");
-  });
+  for (const row of run) {
+    document
+      .querySelectorAll(`.lesson[data-tap-payload="${Number(row.id)}"]`)
+      .forEach((el) => el.classList.add("selected-for-assign"));
+  }
 }
 
 function renderTapAssignBar() {
@@ -892,7 +848,7 @@ document.addEventListener(
 window.addEventListener("beforeprint", () => {
   const scheduleGrid = document.querySelector("#scheduleGrid");
   if (scheduleGrid && !scheduleGrid.querySelector(".timetable"))
-    renderSchedule();
+    renderSchedule(false, { force: true });
 });
 
 function syncWorkspaceViewportMetrics() {

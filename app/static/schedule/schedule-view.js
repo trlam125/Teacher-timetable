@@ -1,4 +1,25 @@
 /* Schedule rendering, conflict display, generation and tray UI. */
+let scheduleRenderDirty = true;
+let scheduleDataVersion = 0;
+
+function isScheduleGridVisible() {
+  const box = $("#scheduleGrid");
+  if (!box) return false;
+  const tab = box.closest(".tab");
+  return !tab || tab.classList.contains("active") || tab.classList.contains("is-sliding-in");
+}
+
+function ensureScheduleRendered() {
+  if (scheduleRenderDirty || !$("#scheduleGrid .timetable")) {
+    renderSchedule(false, { force: true });
+  }
+}
+
+function markScheduleDataDirty() {
+  scheduleDataVersion += 1;
+  scheduleRenderDirty = true;
+}
+
 function renderScheduleSelectors() {
   const type = $("#viewType"),
     entity = $("#viewEntity");
@@ -30,6 +51,7 @@ function renderScheduleSelectors() {
   };
 
   const rerender = () => {
+    markScheduleDataDirty();
     renderSchedule(true);
     renderScheduleCoverage();
   };
@@ -481,7 +503,40 @@ function clusteredLessonIds() {
   return marked;
 }
 
-function renderSchedule(preserveScroll = false) {
+function buildGlobalBlockedSlotMap() {
+  const blocked = new Set((data?.project?.blocked_slots || []).map(Number));
+  const map = new Map();
+  if (!blocked.size) return map;
+  const sessions = Number(data?.project?.sessions || 1);
+  const pps = Number(data?.project?.periods || 1);
+  const ppd = sessions * pps;
+  for (const slot of blocked) {
+    const day = Math.floor(slot / ppd);
+    const inside = slot % ppd;
+    const session = Math.floor(inside / pps);
+    const start = day * ppd + session * pps;
+    let wholeSession = true;
+    for (let index = 0; index < pps; index++) {
+      if (!blocked.has(start + index)) {
+        wholeSession = false;
+        break;
+      }
+    }
+    map.set(slot, {
+      label: wholeSession ? "KHÓA BUỔI" : "KHÓA TIẾT",
+      lockTitle: wholeSession ? "Buổi này đã bị khóa" : "Tiết này đã bị khóa",
+    });
+  }
+  return map;
+}
+
+function renderSchedule(preserveScroll = false, options = {}) {
+  const force = Boolean(options && options.force);
+  if (!force && !isScheduleGridVisible()) {
+    scheduleRenderDirty = true;
+    return;
+  }
+  scheduleRenderDirty = false;
   updateScheduleRebuildButton();
   const box = $("#scheduleGrid"),
     vt = $("#viewType"),
@@ -505,6 +560,7 @@ function renderSchedule(preserveScroll = false) {
     sessions = data.project.sessions;
   const clustered = clusteredLessonIds();
   const conflicts = computeScheduleConflicts();
+  const globalBlockedMap = buildGlobalBlockedSlotMap();
   // Lập chỉ mục một lần cho mỗi lần render để tránh quét toàn bộ assignments/lessons
   // ở từng ô thời khóa biểu.
   const assignmentById = new Map(
@@ -541,21 +597,68 @@ function renderSchedule(preserveScroll = false) {
   }
   for (const lessons of lessonsBySlot.values()) lessons.sort(sortLessons);
 
-  const renderCell = (lessons, view) => {
+  const readOnlyFlag = window.READ_ONLY ? 1 : 0;
+  const renderCell = (lessons, view, slot, existingSig = null) => {
     const reasons = new Set();
-    const html = lessons.map((lesson) => {
+    const sigParts = [];
+    for (const lesson of lessons) {
       const lessonConflicts = conflicts.conflictsByLessonId.get(lesson.id) || [];
       for (const reason of lessonConflicts) reasons.add(reason);
+      sigParts.push(
+        `${lesson.id}:${lesson.slot}:${lesson.locked ? 1 : 0}:${clustered.has(lesson.id) ? 1 : 0}:${lessonConflicts.join("~")}`,
+      );
+    }
+    const conflictTitle = [...reasons].join("; ");
+    const globalLock = globalBlockedMap.get(slot) || null;
+    const lockLabel = globalLock ? globalLock.label : "";
+    const sig = `${scheduleDataVersion}|${readOnlyFlag}|${view}|${lockLabel}|${conflictTitle}|${sigParts.join(",")}`;
+    const cellTitle = globalLock
+      ? (conflictTitle ? `${globalLock.lockTitle} · ${conflictTitle}` : globalLock.lockTitle)
+      : conflictTitle;
+    if (existingSig !== null && existingSig === sig) {
+      return {
+        changed: false,
+        hasConflict: reasons.size > 0,
+        conflictTitle,
+        isGlobalLocked: Boolean(globalLock),
+        cellTitle,
+        sig,
+      };
+    }
+    const lockHtml = globalLock ? `<span class="global-lock-label">${globalLock.label}</span>` : "";
+    const lessonsMarkup = lessons.map((lesson) => {
+      const lessonConflicts = conflicts.conflictsByLessonId.get(lesson.id) || [];
       return lessonHtml(
         lesson, view, clustered.has(lesson.id), lessonConflicts,
         assignmentById.get(lesson.assignment_id),
       );
     }).join("");
     return {
+      changed: true,
       hasConflict: reasons.size > 0,
-      conflictTitle: [...reasons].join("; "),
-      html,
+      conflictTitle,
+      isGlobalLocked: Boolean(globalLock),
+      cellTitle,
+      sig,
+      html: lockHtml + lessonsMarkup,
     };
+  };
+
+  const applyCellUpdate = (cell, content) => {
+    if (!content.changed) return;
+    cell.classList.toggle("has-conflict", content.hasConflict);
+    cell.classList.toggle("global-locked-slot", content.isGlobalLocked);
+    if (content.isGlobalLocked) {
+      cell.dataset.globalLocked = "true";
+      cell.setAttribute("aria-disabled", "true");
+    } else {
+      delete cell.dataset.globalLocked;
+      cell.removeAttribute("aria-disabled");
+    }
+    cell.dataset.conflictTitle = content.conflictTitle;
+    if (cell.title !== content.cellTitle) cell.title = content.cellTitle;
+    cell.innerHTML = content.html;
+    cell.dataset.renderSig = content.sig;
   };
 
   // Excel-style matrix for whole-school and grade views. Every cell means
@@ -583,20 +686,22 @@ function renderSchedule(preserveScroll = false) {
         lessonsByClassSlot.get(key).push(lesson);
       }
     }
-    const matrixCellContent = (slot, classId) =>
-      renderCell(lessonsByClassSlot.get(`${classId}:${slot}`) || [], "matrix");
+    const matrixCellContent = (slot, classId, existingSig = null) =>
+      renderCell(lessonsByClassSlot.get(`${classId}:${slot}`) || [], "matrix", slot, existingSig);
     const oldMatrix = box.querySelector(".class-matrix-timetable");
     if (oldMatrix && oldMatrix.dataset.matrixKey === matrixKey &&
       oldMatrix.querySelectorAll(".matrix-class-slot").length === days * sessions * pps * classes.length) {
       oldMatrix.classList.toggle(matrixClass, isOverview);
       for (const cell of oldMatrix.querySelectorAll(".matrix-class-slot")) {
-        const result = matrixCellContent(Number(cell.dataset.slot), Number(cell.dataset.classId));
-        cell.classList.toggle("has-conflict", result.hasConflict);
-        cell.dataset.conflictTitle = result.conflictTitle;
-        if (cell.title !== result.conflictTitle) cell.title = result.conflictTitle;
-        if (cell.innerHTML !== result.html) cell.innerHTML = result.html;
+        const result = matrixCellContent(
+          Number(cell.dataset.slot),
+          Number(cell.dataset.classId),
+          cell.dataset.renderSig ?? null,
+        );
+        applyCellUpdate(cell, result);
       }
       applyScheduleHighlight();
+      if (typeof markScheduleAvoidSlots === "function") markScheduleAvoidSlots();
       return;
     }
 
@@ -623,7 +728,7 @@ function renderSchedule(preserveScroll = false) {
           classes.forEach((schoolClass, index) => {
             const classId = Number(schoolClass.id);
             const content = matrixCellContent(slot, classId);
-            html += `<div class="cell available matrix-class-slot ${content.hasConflict ? "has-conflict" : ""}" data-class-id="${classId}" data-slot="${slot}" data-conflict-title="${esc(content.conflictTitle)}" title="${esc(content.conflictTitle)}" style="grid-column:${index + 4};grid-row:${row}">${content.html}</div>`;
+            html += `<div class="cell available matrix-class-slot ${content.hasConflict ? "has-conflict" : ""}${content.isGlobalLocked ? " global-locked-slot" : ""}" data-class-id="${classId}" data-slot="${slot}" data-conflict-title="${esc(content.conflictTitle)}" data-render-sig="${esc(content.sig)}"${content.isGlobalLocked ? ' data-global-locked="true" aria-disabled="true"' : ""} title="${esc(content.cellTitle)}" style="grid-column:${index + 4};grid-row:${row}">${content.html}</div>`;
           });
         }
       }
@@ -631,6 +736,7 @@ function renderSchedule(preserveScroll = false) {
     html += "</div>";
     box.innerHTML = legend + html;
     applyScheduleHighlight();
+    if (typeof markScheduleAvoidSlots === "function") markScheduleAvoidSlots();
     if (scrollState) restoreRefreshScrollState(scrollState);
     return;
   }
@@ -650,14 +756,16 @@ function renderSchedule(preserveScroll = false) {
         `.cell.available[data-slot="${slot}"]`,
       );
       if (!cell) continue;
-      const content = renderCell(lessonsBySlot.get(slot) || [], vt.value);
-
-      cell.classList.toggle("has-conflict", content.hasConflict);
-      cell.dataset.conflictTitle = content.conflictTitle;
-      if (cell.title !== content.conflictTitle) cell.title = content.conflictTitle;
-      if (cell.innerHTML !== content.html) cell.innerHTML = content.html;
+      const content = renderCell(
+        lessonsBySlot.get(slot) || [],
+        vt.value,
+        slot,
+        cell.dataset.renderSig ?? null,
+      );
+      applyCellUpdate(cell, content);
     }
     applyScheduleHighlight();
+    if (typeof markScheduleAvoidSlots === "function") markScheduleAvoidSlots();
     return;
   }
 
@@ -671,26 +779,38 @@ function renderSchedule(preserveScroll = false) {
       html += `<div class="cell period">${sessions > 1 ? (s === 0 ? "S" : "C") + " " : ""}${p + 1}</div>`;
       for (let d = 0; d < days; d++) {
         const slot = d * (sessions * pps) + s * pps + p;
-        const content = renderCell(lessonsBySlot.get(slot) || [], vt.value);
-        html += `<div class="cell available ${content.hasConflict ? "has-conflict" : ""}" data-slot="${slot}" data-conflict-title="${esc(content.conflictTitle)}" title="${esc(content.conflictTitle)}">${content.html}</div>`;
+        const content = renderCell(lessonsBySlot.get(slot) || [], vt.value, slot);
+        html += `<div class="cell available ${content.hasConflict ? "has-conflict" : ""}${content.isGlobalLocked ? " global-locked-slot" : ""}" data-slot="${slot}" data-conflict-title="${esc(content.conflictTitle)}" data-render-sig="${esc(content.sig)}"${content.isGlobalLocked ? ' data-global-locked="true" aria-disabled="true"' : ""} title="${esc(content.cellTitle)}">${content.html}</div>`;
       }
     }
   }
   html += "</div>";
   box.innerHTML = legend + html;
   applyScheduleHighlight();
+  if (typeof markScheduleAvoidSlots === "function") markScheduleAvoidSlots();
 
   if (scrollState) {
     restoreRefreshScrollState(scrollState);
   }
 }
 
+function ensureLessonActionIconSprite() {
+  if (document.getElementById("lessonActionIconSprite") || !document.body) return;
+  const ns = "http://www.w3.org/2000/svg";
+  const sprite = document.createElementNS(ns, "svg");
+  sprite.id = "lessonActionIconSprite";
+  sprite.setAttribute("aria-hidden", "true");
+  sprite.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none";
+  sprite.innerHTML =
+    '<symbol id="icon-lesson-pin" viewBox="0 0 24 24"><path d="M12 17v5"></path><path d="M5 3h14"></path><path d="M6 3l2 7-3 4h14l-3-4 2-7"></path></symbol>' +
+    '<symbol id="icon-lesson-close" viewBox="0 0 24 24"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></symbol>';
+  document.body.appendChild(sprite);
+}
+
 function lessonActionIcon(type) {
-  const icons = {
-    pin: '<svg class="lesson-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"></path><path d="M5 3h14"></path><path d="M6 3l2 7-3 4h14l-3-4 2-7"></path></svg>',
-    close: '<svg class="lesson-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg>',
-  };
-  return icons[type] || "";
+  if (type !== "pin" && type !== "close") return "";
+  ensureLessonActionIconSprite();
+  return `<svg class="lesson-action-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-lesson-${type}"></use></svg>`;
 }
 
 function lessonHtml(
@@ -756,30 +876,55 @@ function normalizeScheduleSearch(value) {
     .trim();
 }
 
+const normalizedScheduleSearchCache = new Map();
+let scheduleHighlightDebounceTimer = null;
+
+function cachedNormalizeScheduleSearch(value) {
+  const raw = String(value || "");
+  let cached = normalizedScheduleSearchCache.get(raw);
+  if (cached === undefined) {
+    cached = normalizeScheduleSearch(raw);
+    if (normalizedScheduleSearchCache.size > 4000) normalizedScheduleSearchCache.clear();
+    normalizedScheduleSearchCache.set(raw, cached);
+  }
+  return cached;
+}
+
 function applyScheduleHighlight() {
+  window.clearTimeout(scheduleHighlightDebounceTimer);
   const input = document.getElementById("scheduleHighlightQuery");
   const status = document.getElementById("scheduleHighlightCount");
   const table = document.querySelector("#scheduleGrid .timetable");
   if (!table) return;
   const query = normalizeScheduleSearch(input?.value);
   const terms = query.split(/\s+/).filter(Boolean);
-  const cards = table.querySelectorAll(".lesson[data-search-text]");
-  let matching = 0;
-  table.classList.toggle("schedule-search-active", terms.length > 0);
-  cards.forEach((card) => {
-    const text = normalizeScheduleSearch(card.dataset.searchText);
-    const match = !terms.length || terms.every((term) => text.includes(term));
-    card.classList.toggle("schedule-search-match", terms.length > 0 && match);
-    card.classList.toggle("schedule-search-dimmed", terms.length > 0 && !match);
-    if (terms.length && match) matching++;
-  });
-  if (status) {
-    status.textContent = terms.length
-      ? `${matching} tiết phù hợp${matching ? " · Các tiết khác vẫn hiển thị" : ""}`
-      : "Tìm theo lớp, giáo viên hoặc môn; các tiết khác sẽ chỉ mờ đi.";
-  }
   const clear = document.getElementById("scheduleHighlightClear");
   if (clear) clear.hidden = !query;
+
+  if (!terms.length) {
+    table.classList.remove("schedule-search-active");
+    table
+      .querySelectorAll(".lesson.schedule-search-match, .lesson.schedule-search-dimmed")
+      .forEach((card) => card.classList.remove("schedule-search-match", "schedule-search-dimmed"));
+    if (status) {
+      status.textContent = "Tìm theo lớp, giáo viên hoặc môn; các tiết khác sẽ chỉ mờ đi.";
+    }
+    return;
+  }
+
+  const cards = table.querySelectorAll(".lesson[data-search-text]");
+  let matching = 0;
+  table.classList.add("schedule-search-active");
+  cards.forEach((card) => {
+    const text = cachedNormalizeScheduleSearch(card.dataset.searchText);
+    const match = terms.every((term) => text.includes(term));
+    card.classList.toggle("schedule-search-match", match);
+    card.classList.toggle("schedule-search-dimmed", !match);
+    if (match) matching++;
+  });
+  if (status) {
+    status.textContent = `${matching} tiết phù hợp${matching ? " · Các tiết khác vẫn hiển thị" : ""}`;
+  }
 }
 
 function clearScheduleHighlight() {
@@ -791,7 +936,13 @@ function clearScheduleHighlight() {
 }
 
 document.addEventListener("input", (event) => {
-  if (event.target?.id === "scheduleHighlightQuery") applyScheduleHighlight();
+  if (event.target?.id !== "scheduleHighlightQuery") return;
+  window.clearTimeout(scheduleHighlightDebounceTimer);
+  if (!event.target.value.trim()) {
+    applyScheduleHighlight();
+    return;
+  }
+  scheduleHighlightDebounceTimer = window.setTimeout(applyScheduleHighlight, 110);
 });
 
 function showToast(message, type = "info", duration = 3200) {
