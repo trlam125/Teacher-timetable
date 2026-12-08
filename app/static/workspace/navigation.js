@@ -151,8 +151,8 @@ async function activateWorkspaceTab(tabName, options = {}) {
 
   tabNew.classList.add("active", "is-sliding-in", shadowClass);
 
-  const duration = 260;
-  const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const duration = 380;
+  const easing = "cubic-bezier(0.25, 0.8, 0.25, 1)";
 
   let animOld = null;
   let animNew = null;
@@ -190,14 +190,14 @@ async function activateWorkspaceTab(tabName, options = {}) {
     animOld = tabOld.animate(
       [
         { transform: "translateY(0)", opacity: 1 },
-        { transform: `translateY(${endOldY})`, opacity: 0.2 },
+        { transform: `translateY(${endOldY})`, opacity: 0.3 },
       ],
       { duration, easing, fill: "forwards" },
     );
 
     animNew = tabNew.animate(
       [
-        { transform: `translateY(${startNewY})`, opacity: 0.2 },
+        { transform: `translateY(${startNewY})`, opacity: 0.85 },
         { transform: "translateY(0)", opacity: 1 },
       ],
       { duration, easing, fill: "forwards" },
@@ -206,7 +206,7 @@ async function activateWorkspaceTab(tabName, options = {}) {
     animNew.onfinish = cleanup;
   } else {
     tabNew.style.transform = `translateY(${startNewY})`;
-    tabNew.style.opacity = "0.2";
+    tabNew.style.opacity = "0.85";
     tabOld.style.transform = "translateY(0)";
     tabOld.style.opacity = "1";
     void tabNew.offsetHeight;
@@ -214,7 +214,7 @@ async function activateWorkspaceTab(tabName, options = {}) {
     tabNew.style.transition = `transform ${duration}ms ${easing}, opacity ${duration}ms ${easing}`;
     requestAnimationFrame(() => {
       tabOld.style.transform = `translateY(${endOldY})`;
-      tabOld.style.opacity = "0.2";
+      tabOld.style.opacity = "0.3";
 
       tabNew.style.transform = "translateY(0)";
       tabNew.style.opacity = "1";

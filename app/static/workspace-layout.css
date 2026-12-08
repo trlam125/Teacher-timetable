@@ -262,6 +262,7 @@ body.workspace-viewport .content {
   padding: 28px max(84px, calc(36px + env(safe-area-inset-right))) max(200px, calc(150px + env(safe-area-inset-bottom))) 36px;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
 }
 
 .workspace-tabs-stage .tab.active {
