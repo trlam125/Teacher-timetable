@@ -2,71 +2,83 @@
  * FabMotion - Floating Action Buttons Convergence & Glide Orchestrator
  *
  * Choreography:
- * 1. Target button clicked: Other buttons converge to target's position (target stays on top).
- * 2. Entire stack glides down to the bottom-most button's position.
- * 3. Concurrently, the respective panel/popup opens smoothly in sync with the downward glide.
- * 4. Closing reverses the effects: panel collapses while stack moves up, then buttons disperse.
- * 5. Multi-frame Ghost Trail (ảo ảnh từng frame) follows every movement with subtle, elegant opacity.
+ * 1. Single continuous 400ms phase on open: buttons converge smoothly to the bottom dock
+ *    while the target popup/panel expands immediately from the docked center.
+ * 2. Single continuous 400ms phase on close: popup collapses into the button while all
+ *    buttons glide smoothly back to their static resting positions.
+ * 3. Subtle translucent wake trail renders strictly UNDERNEATH moving buttons (z-index < FABs),
+ *    interpolated along the actual travel path so stationary buttons never flash.
  */
 (function () {
   if (window.FabMotion) return;
 
   const CONFIG = {
-    durationConverge: 360,
-    durationGlide: 480
+    duration: 400
   };
 
   const PROFILES = {
     helpTourFab: {
       gradient: 'linear-gradient(135deg, #38bdf8 0%, #6366f1 52%, #a855f7 100%)',
-      glow: 'rgba(99, 102, 241, 0.82)',
-      borderGlow: '#c7d2fe'
+      glow: 'rgba(99, 102, 241, 0.28)',
+      borderGlow: 'rgba(199, 210, 254, 0.24)'
     },
     generalChatFab: {
       gradient: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)',
-      glow: 'rgba(99, 102, 241, 0.85)',
-      borderGlow: '#c7d2fe'
+      glow: 'rgba(99, 102, 241, 0.28)',
+      borderGlow: 'rgba(199, 210, 254, 0.24)'
     },
     chatbotFab: {
       gradient: 'linear-gradient(135deg, #38bdf8 0%, #a855f7 50%, #f43f5e 100%)',
-      glow: 'rgba(168, 85, 247, 0.75)',
-      borderGlow: '#e9d5ff'
+      glow: 'rgba(168, 85, 247, 0.26)',
+      borderGlow: 'rgba(233, 213, 255, 0.24)'
     }
   };
 
   let isAnimating = false;
   let activeFab = null;
   let activePopup = null;
-  let baselineTops = new Map();
+  const baselineRects = new Map();
+  let pendingTrailTimers = [];
 
-  function getFabList() {
-    const list = [];
-    const helpFab = document.getElementById('helpTourFab');
-    const generalFab = document.getElementById('generalChatFab');
-    const chatbotFab = document.getElementById('chatbotFab');
-    if (helpFab) list.push(helpFab);
-    if (generalFab) list.push(generalFab);
-    if (chatbotFab) list.push(chatbotFab);
+  function clearPendingTrails() {
+    for (const timer of pendingTrailTimers) {
+      clearTimeout(timer);
+    }
+    pendingTrailTimers = [];
+  }
 
-    // Sort from top to bottom based on physical baseline
-    return list.sort((a, b) => {
-      const topA = getBaselineTop(a);
-      const topB = getBaselineTop(b);
-      return topA - topB;
-    });
+  /**
+   * Compute untransformed static viewport coordinates for a fixed FAB,
+   * immune to scale(0.92) or mid-flight CSS transform transitions.
+   */
+  function computeStaticRect(el) {
+    const computed = window.getComputedStyle(el);
+    const width = el.offsetWidth || parseFloat(computed.width) || 48;
+    const height = el.offsetHeight || parseFloat(computed.height) || 48;
+    const right = parseFloat(computed.right);
+    const bottom = parseFloat(computed.bottom);
+    const left = Number.isFinite(right)
+      ? window.innerWidth - right - width
+      : el.offsetLeft;
+    const top = Number.isFinite(bottom)
+      ? window.innerHeight - bottom - height
+      : el.offsetTop;
+    return { left, top, width, height };
+  }
+
+  function getBaselineRect(el) {
+    if (!baselineRects.has(el)) {
+      baselineRects.set(el, computeStaticRect(el));
+    }
+    return baselineRects.get(el);
   }
 
   function getBaselineTop(el) {
-    if (baselineTops.has(el)) return baselineTops.get(el);
-    const rect = el.getBoundingClientRect();
-    const currentY = parseFloat(el.dataset.motionY || 0);
-    const baseline = rect.top - currentY;
-    baselineTops.set(el, baseline);
-    return baseline;
+    return getBaselineRect(el).top;
   }
 
   function updateAllBaselines() {
-    baselineTops.clear();
+    baselineRects.clear();
     const fabs = [
       document.getElementById('helpTourFab'),
       document.getElementById('generalChatFab'),
@@ -74,10 +86,18 @@
     ].filter(Boolean);
 
     fabs.forEach(el => {
-      const rect = el.getBoundingClientRect();
-      const currentY = parseFloat(el.dataset.motionY || 0);
-      baselineTops.set(el, rect.top - currentY);
+      baselineRects.set(el, computeStaticRect(el));
     });
+  }
+
+  function getFabList() {
+    const list = [
+      document.getElementById('helpTourFab'),
+      document.getElementById('generalChatFab'),
+      document.getElementById('chatbotFab')
+    ].filter(Boolean);
+
+    return list.sort((a, b) => getBaselineTop(a) - getBaselineTop(b));
   }
 
   window.addEventListener('resize', updateAllBaselines);
@@ -96,59 +116,61 @@
   }
 
   /**
-   * Spawn a single translucent ghost echo disc without forcing synchronous reflows
+   * Spawn a soft, subtle wake droplet strictly underneath the FAB stack (z-index: 895).
    */
-  function spawnGhostEcho(rect, profile) {
-    if (!rect || !rect.width || !rect.height) return;
+  function spawnGhostEcho(left, top, width, height, profile) {
+    if (!width || !height) return;
 
     const echo = document.createElement('div');
     echo.className = 'fab-ghost-echo';
-    echo.style.left = `${Math.round(rect.left)}px`;
-    echo.style.top = `${Math.round(rect.top)}px`;
-    echo.style.width = `${Math.round(rect.width)}px`;
-    echo.style.height = `${Math.round(rect.height)}px`;
+    echo.style.left = `${Math.round(left)}px`;
+    echo.style.top = `${Math.round(top)}px`;
+    echo.style.width = `${Math.round(width)}px`;
+    echo.style.height = `${Math.round(height)}px`;
     echo.style.background = profile?.gradient || 'linear-gradient(135deg, #4f46e5, #7c3aed)';
-    echo.style.setProperty('--echo-glow', profile?.glow || 'rgba(99, 102, 241, 0.4)');
-    echo.style.borderColor = profile?.borderGlow || 'rgba(255, 255, 255, 0.65)';
+    echo.style.setProperty('--echo-glow', profile?.glow || 'rgba(99, 102, 241, 0.24)');
+    echo.style.borderColor = profile?.borderGlow || 'rgba(255, 255, 255, 0.2)';
 
     document.body.appendChild(echo);
-    setTimeout(() => echo.remove(), 320);
+    setTimeout(() => echo.remove(), 270);
   }
 
   /**
-   * Performance-optimized Ghost Trail Generator (snapshots positions once; no layout thrashing)
+   * Spawn a delicate wake trail behind a button ONLY when it actually travels >= 14px.
+   * Droplets are placed along the real trajectory in the button's wake, never popping
+   * late at the old starting spot after arrival.
    */
-  function startGhostTrail(buttonList, durationMs, profileOverride = null) {
-    if (isEffectsDisabled() || !buttonList.length) return;
+  function spawnWakeForMove(btn, fromTop, toTop, profileOverride = null) {
+    if (isEffectsDisabled() || !btn) return;
+    const distance = toTop - fromTop;
+    if (Math.abs(distance) < 14) return;
 
-    // Snapshot button rects once to prevent layout thrashing
-    const snapshots = buttonList
-      .map(btn => {
-        const rect = btn.getBoundingClientRect();
-        return {
-          rect,
-          profile: profileOverride || PROFILES[btn.id] || PROFILES.generalChatFab
-        };
-      })
-      .filter(item => item.rect.width && item.rect.height);
+    const base = getBaselineRect(btn);
+    if (!base.width || !base.height) return;
+    const profile = profileOverride || PROFILES[btn.id] || PROFILES.generalChatFab;
 
-    if (!snapshots.length) return;
+    const steps = [
+      { delay: 28, progress: 0.2 },
+      { delay: 74, progress: 0.46 },
+      { delay: 122, progress: 0.7 }
+    ];
 
-    // Spawn 2 lightweight echoes at key points along the motion instead of flooding the DOM
-    const delays = [40, Math.min(180, Math.round(durationMs * 0.4))];
-    delays.forEach(delay => {
-      setTimeout(() => {
-        snapshots.forEach(({ rect, profile }) => {
-          spawnGhostEcho(rect, profile);
-        });
-      }, delay);
-    });
+    for (const step of steps) {
+      const timer = setTimeout(() => {
+        spawnGhostEcho(
+          base.left,
+          fromTop + distance * step.progress,
+          base.width,
+          base.height,
+          profile
+        );
+      }, step.delay);
+      pendingTrailTimers.push(timer);
+    }
   }
 
   /**
-   * Dynamically aligns popup's transform-origin to the exact center of the trigger FAB.
-   * This guarantees that when shrinking/closing (or expanding/opening), the popup
-   * converges precisely into the button disc without any misalignment.
+   * Align popup's transform-origin to the exact center of the trigger FAB at targetTopOverride.
    */
   function alignPopupToFab(popupEl, triggerFab, targetTopOverride = null) {
     if (!popupEl || !triggerFab) return;
@@ -163,13 +185,13 @@
     const unscaledLeft = window.innerWidth - right - popupWidth;
     const unscaledTop = window.innerHeight - bottom - popupHeight;
 
-    const fabRect = triggerFab.getBoundingClientRect();
-    const fabCenterX = fabRect.left + fabRect.width / 2;
-
+    const base = getBaselineRect(triggerFab);
+    const currentY = parseFloat(triggerFab.dataset.motionY || 0);
+    const fabCenterX = base.left + base.width / 2;
     const currentFabTop = (targetTopOverride !== null && targetTopOverride !== undefined)
       ? targetTopOverride
-      : fabRect.top;
-    const fabCenterY = currentFabTop + fabRect.height / 2;
+      : base.top + currentY;
+    const fabCenterY = currentFabTop + base.height / 2;
 
     const originX = Math.round(fabCenterX - unscaledLeft);
     const originY = Math.round(fabCenterY - unscaledTop);
@@ -180,13 +202,13 @@
   }
 
   /**
-   * MASTER OPEN CHOREOGRAPHY
+   * MASTER OPEN CHOREOGRAPHY (Single fluid phase)
    */
   async function open(triggerFab, popupEl, options = {}) {
     if (isAnimating) return;
     isAnimating = true;
+    clearPendingTrails();
 
-    // Fast-path: if animations are disabled or reduced motion requested, open immediately without delay
     if (isEffectsDisabled()) {
       if (activePopup && activePopup !== popupEl) {
         activePopup.classList.remove('is-open');
@@ -200,12 +222,12 @@
       }
       triggerFab.setAttribute('aria-expanded', 'true');
       triggerFab.classList.add('is-on-top');
+      if (typeof options.onOpenStart === 'function') options.onOpenStart();
       if (typeof options.onOpened === 'function') options.onOpened();
       isAnimating = false;
       return;
     }
 
-    // If another popup is open, close its UI first without resetting layout
     if (activePopup && activePopup !== popupEl) {
       if (activeFab) alignPopupToFab(activePopup, activeFab);
       activePopup.classList.remove('is-open');
@@ -219,113 +241,58 @@
       return;
     }
 
-    const lastIndex = fabs.length - 1;
-    const lastFab = fabs[lastIndex];
-    const k = fabs.indexOf(triggerFab);
-    activeFab = triggerFab;
-    activePopup = popupEl;
-
-    const targetTop = getBaselineTop(triggerFab);
+    const lastFab = fabs[fabs.length - 1];
     const lastTop = getBaselineTop(lastFab);
     const profile = PROFILES[triggerFab.id] || PROFILES.generalChatFab;
 
-    // SPECIAL CASE: Trigger button is ALREADY the bottom-most button
-    if (k === lastIndex) {
-      const subordinates = fabs.filter(b => b !== triggerFab);
-      startGhostTrail(subordinates, CONFIG.durationGlide, profile);
+    activeFab = triggerFab;
+    activePopup = popupEl;
 
-      // Precisely anchor popup expansion to triggerFab's current center
-      if (popupEl) {
-        alignPopupToFab(popupEl, triggerFab);
-        popupEl.classList.add('is-open');
-        popupEl.setAttribute('aria-hidden', 'false');
-      }
-      triggerFab.setAttribute('aria-expanded', 'true');
-      triggerFab.classList.add('is-on-top');
-      subordinates.forEach(b => {
-        b.classList.remove('is-on-top', 'is-glowing');
-        b.setAttribute('aria-expanded', 'false');
-      });
-
-      subordinates.forEach(btn => {
-        btn.classList.add('anim-motion');
-        const delta = lastTop - getBaselineTop(btn);
-        btn.style.transform = `translateY(${delta}px) scale(0.92)`;
-        btn.dataset.motionY = `${delta}`;
-        btn.classList.add('is-stacked-behind');
-      });
-
-      triggerFab.classList.add('anim-motion');
-      triggerFab.style.transform = 'translateY(0px)';
-      triggerFab.dataset.motionY = '0';
-      triggerFab.classList.remove('is-stacked-behind');
-
-      await new Promise(r => setTimeout(r, CONFIG.durationGlide));
-      if (typeof options.onOpened === 'function') options.onOpened();
-      isAnimating = false;
-      return;
-    }
-
-    // GENERAL CASE: Trigger button is above the bottom button (e.g. generalChatFab)
-    // Step 1: Convergence
-    const subordinates = fabs.filter(b => b !== triggerFab);
-    startGhostTrail(subordinates, CONFIG.durationConverge, profile);
-
-    triggerFab.classList.add('is-on-top');
-    triggerFab.classList.remove('is-stacked-behind');
-    triggerFab.classList.add('anim-motion-fast');
-    triggerFab.style.transform = 'translateY(0px)';
-    triggerFab.dataset.motionY = '0';
-
-    subordinates.forEach(btn => {
-      btn.classList.remove('is-on-top', 'is-glowing');
-      btn.setAttribute('aria-expanded', 'false');
-      btn.classList.add('is-stacked-behind');
-      btn.classList.add('anim-motion-fast');
-      const delta = targetTop - getBaselineTop(btn);
-      btn.style.transform = `translateY(${delta}px) scale(0.92)`;
-      btn.dataset.motionY = `${delta}`;
-    });
-
-    // Continuous velocity transfer: begin gliding slightly before convergence ends
-    const overlapDelay = 35;
-    await new Promise(r => setTimeout(r, CONFIG.durationConverge - overlapDelay));
-
-    // Step 2: Downward Glide of the whole stack + Synchronized Popup Opening
     if (popupEl) {
       alignPopupToFab(popupEl, triggerFab, lastTop);
       popupEl.classList.add('is-open');
       popupEl.setAttribute('aria-hidden', 'false');
     }
     triggerFab.setAttribute('aria-expanded', 'true');
+    triggerFab.classList.add('is-on-top');
+    triggerFab.classList.remove('is-stacked-behind');
 
-    startGhostTrail([triggerFab], CONFIG.durationGlide, profile);
+    if (typeof options.onOpenStart === 'function') options.onOpenStart();
 
-    fabs.forEach(btn => {
-      btn.classList.remove('anim-motion-fast');
+    for (const btn of fabs) {
+      const baseTop = getBaselineTop(btn);
+      const prevDelta = parseFloat(btn.dataset.motionY || 0);
+      const fromTop = baseTop + prevDelta;
+      const finalDelta = lastTop - baseTop;
+
       btn.classList.add('anim-motion');
-      const finalDelta = lastTop - getBaselineTop(btn);
+
       if (btn === triggerFab) {
+        spawnWakeForMove(btn, fromTop, lastTop, profile);
         btn.style.transform = `translateY(${finalDelta}px) scale(1)`;
       } else {
+        btn.classList.remove('is-on-top', 'is-glowing');
+        btn.setAttribute('aria-expanded', 'false');
+        btn.classList.add('is-stacked-behind');
+        spawnWakeForMove(btn, fromTop, lastTop, PROFILES[btn.id] || profile);
         btn.style.transform = `translateY(${finalDelta}px) scale(0.92)`;
       }
       btn.dataset.motionY = `${finalDelta}`;
-    });
+    }
 
-    await new Promise(r => setTimeout(r, CONFIG.durationGlide + overlapDelay));
+    await new Promise(r => setTimeout(r, CONFIG.duration));
     if (typeof options.onOpened === 'function') options.onOpened();
     isAnimating = false;
   }
 
   /**
-   * MASTER CLOSE CHOREOGRAPHY (REVERSE EFFECT)
+   * MASTER CLOSE CHOREOGRAPHY (Single fluid reverse phase)
    */
   async function close(triggerFab, popupEl, options = {}) {
     if (isAnimating) return;
     isAnimating = true;
+    clearPendingTrails();
 
-    // Fast-path: if animations are disabled or reduced motion requested, close immediately without delay
     if (isEffectsDisabled()) {
       if (popupEl) {
         popupEl.classList.remove('is-open');
@@ -346,53 +313,8 @@
       return;
     }
 
-    const lastIndex = fabs.length - 1;
-    const k = fabs.indexOf(triggerFab);
     const targetTop = getBaselineTop(triggerFab);
-    const profile = PROFILES[triggerFab.id] || PROFILES.generalChatFab;
 
-    // SPECIAL CASE: Closing from bottom button (chatbotFab)
-    if (k === lastIndex) {
-      if (popupEl) {
-        alignPopupToFab(popupEl, triggerFab);
-        popupEl.classList.remove('is-open');
-        popupEl.setAttribute('aria-hidden', 'true');
-      }
-      triggerFab.setAttribute('aria-expanded', 'false');
-
-      // Visual absorb reaction on button when popup shrinks into it
-      setTimeout(() => {
-        triggerFab.classList.add('fab-absorb-pulse');
-        setTimeout(() => triggerFab.classList.remove('fab-absorb-pulse'), 450);
-      }, 300);
-
-      const subordinates = fabs.filter(b => b !== triggerFab);
-      startGhostTrail(subordinates, CONFIG.durationGlide, profile);
-
-      subordinates.forEach(btn => {
-        btn.classList.remove('anim-motion-fast');
-        btn.classList.add('anim-motion');
-        btn.style.transform = 'translateY(0px) scale(1)';
-        btn.dataset.motionY = '0';
-        btn.classList.remove('is-stacked-behind', 'is-on-top', 'is-glowing');
-        btn.setAttribute('aria-expanded', 'false');
-      });
-
-      triggerFab.classList.remove('is-on-top', 'is-glowing');
-      triggerFab.style.transform = 'translateY(0px)';
-      triggerFab.dataset.motionY = '0';
-
-      await new Promise(r => setTimeout(r, CONFIG.durationGlide));
-      fabs.forEach(btn => btn.classList.remove('anim-motion', 'anim-motion-fast'));
-      activeFab = null;
-      activePopup = null;
-      if (typeof options.onClosed === 'function') options.onClosed();
-      isAnimating = false;
-      return;
-    }
-
-    // GENERAL CASE: Closing from upper button (e.g. generalChatFab)
-    // Align shrink origin to destination position of triggerFab
     if (popupEl) {
       alignPopupToFab(popupEl, triggerFab, targetTop);
       popupEl.classList.remove('is-open');
@@ -400,49 +322,31 @@
     }
     triggerFab.setAttribute('aria-expanded', 'false');
 
-    // Visual absorb reaction on button when meeting popup at targetTop
-    setTimeout(() => {
+    const pulseTimer = setTimeout(() => {
       triggerFab.classList.add('fab-absorb-pulse');
-      setTimeout(() => triggerFab.classList.remove('fab-absorb-pulse'), 450);
-    }, 360);
+      setTimeout(() => triggerFab.classList.remove('fab-absorb-pulse'), 420);
+    }, 220);
+    pendingTrailTimers.push(pulseTimer);
 
-    // Phase A: Stack glides back UP to triggerFab's baseline position with upward ghost trail
-    startGhostTrail([triggerFab], CONFIG.durationGlide, profile);
+    for (const btn of fabs) {
+      const baseTop = getBaselineTop(btn);
+      const prevDelta = parseFloat(btn.dataset.motionY || 0);
+      const fromTop = baseTop + prevDelta;
 
-    fabs.forEach(btn => {
-      btn.classList.remove('anim-motion-fast');
-      btn.classList.add('anim-motion');
-      const delta = targetTop - getBaselineTop(btn);
-      if (btn === triggerFab) {
-        btn.style.transform = 'translateY(0px) scale(1)';
-      } else {
-        btn.style.transform = `translateY(${delta}px) scale(0.92)`;
+      btn.classList.remove('is-stacked-behind', 'is-glowing');
+      if (btn !== triggerFab) {
+        btn.classList.remove('is-on-top');
+        btn.setAttribute('aria-expanded', 'false');
       }
-      btn.dataset.motionY = (btn === triggerFab) ? '0' : `${delta}`;
-    });
-
-    const overlapDelay = 35;
-    await new Promise(r => setTimeout(r, CONFIG.durationGlide - overlapDelay));
-
-    // Phase B: Other buttons disperse back down to their resting positions
-    const subordinates = fabs.filter(b => b !== triggerFab);
-    startGhostTrail(subordinates, CONFIG.durationConverge, profile);
-
-    subordinates.forEach(btn => {
-      btn.classList.remove('anim-motion');
-      btn.classList.add('anim-motion-fast');
+      btn.classList.add('anim-motion');
+      spawnWakeForMove(btn, fromTop, baseTop, PROFILES[btn.id]);
       btn.style.transform = 'translateY(0px) scale(1)';
       btn.dataset.motionY = '0';
-      btn.classList.remove('is-stacked-behind', 'is-on-top', 'is-glowing');
-      btn.setAttribute('aria-expanded', 'false');
-    });
+    }
 
-    triggerFab.classList.remove('is-on-top', 'is-glowing');
-    triggerFab.style.transform = 'translateY(0px)';
-    triggerFab.dataset.motionY = '0';
-
-    await new Promise(r => setTimeout(r, CONFIG.durationConverge + overlapDelay));
-    fabs.forEach(btn => btn.classList.remove('anim-motion', 'anim-motion-fast'));
+    await new Promise(r => setTimeout(r, CONFIG.duration));
+    triggerFab.classList.remove('is-on-top');
+    fabs.forEach(btn => btn.classList.remove('anim-motion'));
 
     activeFab = null;
     activePopup = null;
@@ -450,7 +354,6 @@
     isAnimating = false;
   }
 
-  // Update popup transform-origin on window resize
   window.addEventListener('resize', () => {
     updateAllBaselines();
     if (activePopup && activeFab) {
@@ -458,14 +361,12 @@
     }
   });
 
-  // Export Global API
   window.FabMotion = {
     open,
     close,
     alignPopupToFab,
     isAnimating: () => isAnimating,
     getActiveFab: () => activeFab,
-    getActivePopup: () => activePopup,
-    startGhostTrail
+    getActivePopup: () => activePopup
   };
 })();

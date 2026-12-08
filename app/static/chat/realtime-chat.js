@@ -224,19 +224,6 @@ import {
 
   let isChatAnimating = false;
 
-  function getDockDeltaY() {
-    const assistantFab = document.getElementById("chatbotFab");
-    if (!assistantFab) return 64;
-    if (fab.classList.contains("is-docked")) {
-      const val = parseFloat(fab.style.getPropertyValue("--gc-dock-y"));
-      if (Number.isFinite(val) && val > 0) return val;
-    }
-    const assistantRect = assistantFab.getBoundingClientRect();
-    const fabRect = fab.getBoundingClientRect();
-    const delta = assistantRect.top - fabRect.top;
-    return Math.round(delta) || 64;
-  }
-
   function closeGeneralChatWithoutUndock() {
     if (!isOpen()) return;
     if (window.FabMotion?.alignPopupToFab) {
@@ -248,120 +235,6 @@ import {
     fab.classList.remove("is-glowing");
     closeAllMenus();
     stopTyping();
-  }
-
-  function getGeneralChatTrail() {
-    let trail = document.getElementById("generalChatTrail");
-    if (!trail && fab) {
-      trail = document.createElement("div");
-      trail.id = "generalChatTrail";
-      trail.className = "fab-trail-container general-chat-trail";
-      trail.setAttribute("aria-hidden", "true");
-      trail.innerHTML = `
-        <div class="circle trail t4"></div>
-        <div class="circle trail t3"></div>
-        <div class="circle trail t2"></div>
-        <div class="circle trail t1"></div>
-      `;
-      fab.insertAdjacentElement("beforebegin", trail);
-    }
-    return trail;
-  }
-
-  function dockDown(onTop = false) {
-    return new Promise((resolve) => {
-      const assistantFab = document.getElementById("chatbotFab");
-      if (!assistantFab) {
-        resolve();
-        return;
-      }
-
-      const delta = getDockDeltaY();
-      fab.style.setProperty("--gc-dock-y", `${delta}px`);
-      const trail = getGeneralChatTrail();
-      if (trail) {
-        trail.style.setProperty("--gc-dock-y", `${delta}px`);
-      }
-
-      if (fab.classList.contains("is-docked")) {
-        if (onTop) {
-          fab.classList.add("is-on-top");
-        } else {
-          fab.classList.remove("is-on-top");
-        }
-        resolve();
-        return;
-      }
-
-      if (onTop) {
-        fab.classList.add("is-on-top");
-      } else {
-        fab.classList.remove("is-on-top");
-      }
-      fab.classList.remove("is-hidden", "is-sliding-up");
-      if (trail) trail.classList.remove("is-sliding-up");
-
-      void fab.offsetWidth;
-      if (trail) void trail.offsetWidth;
-
-      fab.classList.add("is-sliding-down");
-      if (trail) trail.classList.add("is-sliding-down");
-
-      let resolved = false;
-      const done = () => {
-        if (resolved) return;
-        resolved = true;
-        fab.removeEventListener("animationend", onEnd);
-        clearTimeout(timer);
-        fab.classList.remove("is-sliding-down");
-        if (trail) trail.classList.remove("is-sliding-down");
-        fab.classList.add("is-docked");
-        resolve();
-      };
-      const onEnd = (e) => {
-        if (e.target === fab && (e.animationName === "gc-move-down" || !e.animationName)) done();
-      };
-      fab.addEventListener("animationend", onEnd);
-      const timer = setTimeout(done, 680);
-    });
-  }
-
-  function dockUp() {
-    return new Promise((resolve) => {
-      const assistantFab = document.getElementById("chatbotFab");
-      const trail = getGeneralChatTrail();
-      if (!assistantFab || !fab.classList.contains("is-docked")) {
-        fab.classList.remove("is-docked", "is-on-top", "is-sliding-down", "is-sliding-up");
-        if (trail) trail.classList.remove("is-sliding-down", "is-sliding-up");
-        resolve();
-        return;
-      }
-
-      fab.classList.remove("is-hidden", "is-docked", "is-sliding-down");
-      if (trail) trail.classList.remove("is-sliding-down");
-
-      void fab.offsetWidth;
-      if (trail) void trail.offsetWidth;
-
-      fab.classList.add("is-sliding-up");
-      if (trail) trail.classList.add("is-sliding-up");
-
-      let resolved = false;
-      const done = () => {
-        if (resolved) return;
-        resolved = true;
-        fab.removeEventListener("animationend", onEnd);
-        clearTimeout(timer);
-        fab.classList.remove("is-on-top", "is-sliding-up");
-        if (trail) trail.classList.remove("is-sliding-up");
-        resolve();
-      };
-      const onEnd = (e) => {
-        if (e.target === fab && (e.animationName === "gc-move-up" || !e.animationName)) done();
-      };
-      fab.addEventListener("animationend", onEnd);
-      const timer = setTimeout(done, 680);
-    });
   }
 
   async function closeAssistantPopup(keepDocked = false) {
@@ -406,18 +279,15 @@ import {
     helpFab?.classList.remove("is-glowing");
 
     if (window.FabMotion) {
+      fab.classList.add("is-glowing");
       await window.FabMotion.open(fab, popup, {
         onOpened: () => {
-          fab.classList.add("is-glowing");
           setUnread(0);
           loadHistory();
           requestAnimationFrame(() => input?.focus());
         }
       });
     } else {
-      if (assistantFab) {
-        await dockDown(true);
-      }
       popup.classList.add("is-open");
       popup.setAttribute("aria-hidden", "false");
       fab.setAttribute("aria-expanded", "true");
@@ -432,7 +302,7 @@ import {
 
   async function closePopup() {
     if (isChatAnimating) return;
-    if (!isOpen() && !fab.classList.contains("is-docked") && !fab.dataset.motionY) return;
+    if (!isOpen() && !Number(fab.dataset.motionY || 0)) return;
 
     isChatAnimating = true;
     fab.classList.remove("is-glowing");
@@ -445,7 +315,6 @@ import {
       popup.classList.remove("is-open");
       popup.setAttribute("aria-hidden", "true");
       fab.setAttribute("aria-expanded", "false");
-      await dockUp();
     }
 
     isChatAnimating = false;
@@ -456,8 +325,6 @@ import {
     open: openPopup,
     close: closePopup,
     closeWithoutUndock: closeGeneralChatWithoutUndock,
-    dockDown,
-    dockUp,
     getFab: () => fab,
     getPopup: () => popup
   };
@@ -474,7 +341,9 @@ import {
   document.addEventListener("click", (event) => {
     const assistantFab = event.target.closest?.("#chatbotFab");
     const helpFab = event.target.closest?.("#helpTourFab");
-    if ((assistantFab || helpFab) && isOpen()) closeGeneralChatWithoutUndock();
+    if (!window.FabMotion?.isAnimating?.() && (assistantFab || helpFab) && isOpen()) {
+      closeGeneralChatWithoutUndock();
+    }
     if (!event.target.closest?.(".general-chat-message-actions")) closeAllMenus();
   }, true);
 

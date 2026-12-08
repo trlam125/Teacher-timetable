@@ -236,30 +236,23 @@
     document.getElementById('chatbotFab')?.classList.remove('is-glowing');
 
     if (window.FabMotion) {
+      let stepPromise = null;
       await window.FabMotion.open(fab, null, {
-        onOpened: () => {
+        onOpenStart: () => {
           layer.hidden = false;
           layer.setAttribute('aria-hidden', 'false');
-          requestAnimationFrame(() => layer.classList.add('is-open'));
           document.documentElement.classList.add('help-tour-active');
+          stepPromise = showStep(0, true);
+          requestAnimationFrame(() => layer.classList.add('is-open'));
         }
       });
-      await showStep(0, true);
+      if (stepPromise) await stepPromise;
       requestAnimationFrame(() => card.focus({ preventScroll: true }));
     } else {
-      fab.classList.add('is-launching');
-      window.FabMotion?.startGhostTrail?.([fab], 360, {
-        gradient: 'linear-gradient(135deg, #38bdf8 0%, #6366f1 52%, #a855f7 100%)',
-        glow: 'rgba(99, 102, 241, .7)',
-        borderGlow: '#c7d2fe'
-      });
-
-      await sleep(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180);
-      fab.classList.remove('is-launching');
       layer.hidden = false;
       layer.setAttribute('aria-hidden', 'false');
-      requestAnimationFrame(() => layer.classList.add('is-open'));
       document.documentElement.classList.add('help-tour-active');
+      requestAnimationFrame(() => layer.classList.add('is-open'));
       await showStep(0, true);
       requestAnimationFrame(() => card.focus({ preventScroll: true }));
     }
@@ -274,10 +267,12 @@
     layer.setAttribute('aria-hidden', 'true');
     fab.setAttribute('aria-expanded', 'false');
     fab.classList.remove('is-glowing');
-    document.documentElement.classList.remove('help-tour-active');
     clearTimeout(repositionTimer);
     setTimeout(() => {
-      if (!open) layer.hidden = true;
+      if (!open) {
+        layer.hidden = true;
+        document.documentElement.classList.remove('help-tour-active');
+      }
     }, 240);
 
     if (window.FabMotion) {
@@ -478,7 +473,7 @@
   document.addEventListener('click', event => {
     const assistantFab = event.target.closest?.('#chatbotFab');
     const generalFab = event.target.closest?.('#generalChatFab');
-    if ((assistantFab || generalFab) && open) {
+    if (!window.FabMotion?.isAnimating?.() && (assistantFab || generalFab) && open) {
       closeTourWithoutUndock();
     }
     if (!open) return;

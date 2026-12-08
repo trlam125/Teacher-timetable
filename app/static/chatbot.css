@@ -364,7 +364,7 @@
 }
 
 .chatbot-fab.is-on-top {
-  z-index: 905 !important;
+  z-index: 1000 !important;
 }
 
 /* Two continuously expanding glowing waves, matching general-chat-fab and help-tour-fab */
@@ -756,14 +756,12 @@
   transform: scale(0.04);
   transform-origin: var(--fab-origin-x, calc(100% - 18px)) var(--fab-origin-y, calc(100% + 62px));
   border-radius: 44px;
-  filter: blur(1.5px);
   pointer-events: none;
   transition:
-    transform 0.44s cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 0.44s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.34s cubic-bezier(0.32, 0, 0.67, 0) 0.06s,
-    filter 0.38s ease,
-    visibility 0.44s;
+    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.26s ease,
+    visibility 0s linear 0.38s;
 }
 
 .chatbot-popup.is-open {
@@ -771,13 +769,11 @@
   visibility: visible;
   transform: scale(1);
   border-radius: 20px;
-  filter: blur(0px);
   pointer-events: auto;
   transition:
-    transform 0.48s cubic-bezier(0.16, 1, 0.3, 1),
-    border-radius 0.48s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.36s cubic-bezier(0.16, 1, 0.3, 1),
-    filter 0.36s ease,
+    transform 0.42s cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 0.42s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.28s ease,
     visibility 0s linear 0s;
   animation:
     chatbot-popup-border-flow 4.8s linear infinite,

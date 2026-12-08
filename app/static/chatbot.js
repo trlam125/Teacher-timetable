@@ -486,11 +486,6 @@
       });
     } else {
       fab?.classList.add("is-on-top");
-      if (generalFab) {
-        if (window.GeneralChat?.dockDown) {
-          await window.GeneralChat.dockDown(false);
-        }
-      }
       setPopup(true);
     }
 
@@ -509,9 +504,6 @@
     } else {
       setPopup(false);
       fab?.classList.remove("is-on-top");
-      if (window.GeneralChat?.dockUp) {
-        await window.GeneralChat.dockUp();
-      }
     }
 
     isChatbotAnimating = false;
@@ -539,6 +531,7 @@
       closeChatbotPopup();
   });
   document.addEventListener("click", (event) => {
+    if (window.FabMotion?.isAnimating?.()) return;
     const generalFab = event.target.closest?.("#generalChatFab");
     const helpFab = event.target.closest?.("#helpTourFab");
     if ((generalFab || helpFab) && popup?.classList.contains("is-open")) {
