@@ -139,10 +139,6 @@ h3,
   animation: fx-tab-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.workspace-tabs-stage .tab.active {
-  animation: none;
-}
-
 .page-title h1,
 .section-head h1 {
   color: var(--fx-navy);
@@ -685,10 +681,6 @@ a:focus-visible,
     transform 0.25s ease;
 }
 
-dialog[open]:not([data-app-zoom]) {
-  animation: fx-modal-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
 dialog:not([data-app-zoom])::backdrop {
   background: rgba(8, 26, 52, 0.38);
   backdrop-filter: blur(7px) saturate(120%);
@@ -735,18 +727,6 @@ dialog:not([data-app-zoom])::backdrop {
   from {
     opacity: 0;
     transform: translateY(18px) scale(0.97);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes fx-modal-in {
-  from {
-    opacity: 0;
-    transform: translateY(20px) scale(0.94);
   }
 
   to {
@@ -2064,68 +2044,39 @@ dialog[data-app-zoom].app-zoom-active[open] {
   overflow: hidden !important;
 }
 
-/* Button pulse response when modal converges into it */
-@keyframes btn-absorb-pulse {
-  0% {
-    transform: scale(1);
-  }
-
-  38% {
-    transform: scale(0.92);
-    filter: brightness(1.22);
-    box-shadow: 0 0 14px var(--primary, #2563eb);
-  }
-
-  72% {
-    transform: scale(1.05);
-  }
-
-  100% {
-    transform: scale(1);
-    filter: brightness(1);
-    box-shadow: none;
-  }
-}
-
-.btn-absorb-pulse {
-  animation: btn-absorb-pulse 0.36s cubic-bezier(0.2, 0.9, 0.3, 1) !important;
-}
-
 dialog[data-app-zoom]::backdrop {
+  backdrop-filter: blur(6px);
   animation: app-zoom-backdrop-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both !important;
 }
 
 @keyframes app-zoom-backdrop-in {
   from {
     opacity: 0;
-    backdrop-filter: blur(0px);
   }
 
   to {
     opacity: 1;
-    backdrop-filter: blur(8px);
   }
 }
 
 dialog[data-app-zoom].app-zoom-closing::backdrop {
-  animation: app-zoom-backdrop-out 0.3s ease both !important;
+  animation: app-zoom-backdrop-out 0.26s cubic-bezier(0.4, 0, 0.2, 1) both !important;
 }
 
 @keyframes app-zoom-backdrop-out {
   from {
     opacity: 1;
-    backdrop-filter: blur(8px);
   }
 
   to {
     opacity: 0;
-    backdrop-filter: blur(0px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
 
   dialog[data-app-zoom].app-zoom-active[open],
+  dialog[data-app-zoom]::backdrop,
   dialog[data-app-zoom].app-zoom-closing::backdrop {
     animation: none !important;
   }
@@ -2164,7 +2115,8 @@ dialog[data-app-zoom].app-zoom-closing::backdrop {
    ========================================================================== */
 html.disable-effects *,
 html.disable-effects *::before,
-html.disable-effects *::after {
+html.disable-effects *::after,
+html.disable-effects dialog::backdrop {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   animation-delay: 0s !important;
@@ -2179,7 +2131,8 @@ html.disable-effects .stats article,
 html.disable-effects .project-card,
 html.disable-effects .manual-tray-panel,
 html.disable-effects .global-session-locks,
-html.disable-effects .preference-card {
+html.disable-effects .preference-card,
+html.disable-effects dialog::backdrop {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }

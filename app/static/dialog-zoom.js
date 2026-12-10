@@ -20,9 +20,11 @@
   let lastTrigger = null;
   const OPEN_TRIGGER_TTL = 1800;
   const OPEN_DURATION = 320;
-  const CLOSE_DURATION = 320;
+  const CLOSE_DURATION = 260;
+  const CLOSE_OPACITY_DURATION = 230;
   const OPEN_EASING = "cubic-bezier(0.16, 1, 0.3, 1)";
-  const CLOSE_EASING = "cubic-bezier(0.2, 0.9, 0.3, 1)";
+  const CLOSE_TRANSFORM_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
+  const CLOSE_OPACITY_EASING = "cubic-bezier(0.4, 0, 1, 1)";
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -92,8 +94,8 @@
     const dx = triggerRect.centerX - (dialogRect.left + dialogRect.width / 2);
     const dy = triggerRect.centerY - (dialogRect.top + dialogRect.height / 2);
 
-    let rawScaleX = triggerRect.width / Math.max(dialogRect.width, 1);
-    let rawScaleY = triggerRect.height / Math.max(dialogRect.height, 1);
+    const rawScaleX = triggerRect.width / Math.max(dialogRect.width, 1);
+    const rawScaleY = triggerRect.height / Math.max(dialogRect.height, 1);
 
     // Keep scale proportional so narrow pill buttons don't brutally squash dialog into 4% height
     const scaleX = clamp(rawScaleX, 0.12, 0.95);
@@ -102,6 +104,13 @@
     return {
       transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scaleX}, ${scaleY})`,
     };
+  }
+
+  function cancelAnimations(animations) {
+    if (!animations) return;
+    for (const animation of animations) {
+      animation?.cancel?.();
+    }
   }
 
   function cleanDialog(dialog) {
@@ -126,7 +135,7 @@
 
     dialog.addEventListener("close", () => {
       const state = states.get(dialog);
-      state?.animation?.cancel?.();
+      cancelAnimations(state?.animations);
       states.delete(dialog);
       cleanDialog(dialog);
     });
@@ -138,6 +147,13 @@
     }
 
     attachCancelHandler(this);
+    const prevState = states.get(this);
+    if (prevState) {
+      cancelAnimations(prevState.animations);
+      states.delete(this);
+      cleanDialog(this);
+    }
+
     const triggerRect = recentTriggerRect();
     const triggerElement = lastTrigger?.element || null;
 
@@ -183,10 +199,11 @@
       },
     );
 
+    const animations = [animation];
     states.set(this, {
       triggerElement,
       triggerRect,
-      animation,
+      animations,
       closing: false,
     });
 
@@ -194,13 +211,13 @@
       "finish",
       () => {
         const state = states.get(this);
-        if (!state || state.animation !== animation || state.closing) return;
+        if (!state || state.animations !== animations || state.closing) return;
         this.classList.remove("app-zoom-active");
         this.style.removeProperty("overflow");
         this.style.removeProperty("will-change");
         this.style.removeProperty("transform-origin");
-        animation.cancel();
-        state.animation = null;
+        cancelAnimations(animations);
+        state.animations = null;
       },
       { once: true },
     );
@@ -208,14 +225,17 @@
     return result;
   };
 
-  proto.close = function (returnValue = "") {
+  proto.close = function (...args) {
     if (!isEligible(this) || !this.open || isEffectsDisabled()) {
-      return nativeClose.call(this, returnValue);
+      return nativeClose.apply(this, args);
     }
 
     const state = states.get(this);
-    if (!state?.triggerRect || state.closing) {
-      return nativeClose.call(this, returnValue);
+    if (!state?.triggerRect) {
+      return nativeClose.apply(this, args);
+    }
+    if (state.closing) {
+      return undefined;
     }
 
     state.closing = true;
@@ -228,9 +248,11 @@
     }
 
     const computed = getComputedStyle(this);
-    const currentTransform = computed.transform === "none" ? "translate3d(0, 0, 0) scale(1)" : computed.transform;
-    const currentOpacity = Number.parseFloat(computed.opacity || "1");
-    state.animation?.cancel?.();
+    const currentTransform =
+      computed.transform === "none" ? "translate3d(0, 0, 0) scale(1, 1)" : computed.transform;
+    const parsedOpacity = Number.parseFloat(computed.opacity || "1");
+    const currentOpacity = Number.isFinite(parsedOpacity) ? parsedOpacity : 1;
+    cancelAnimations(state.animations);
 
     const dialogRect = this.getBoundingClientRect();
     const target = transformToTrigger(dialogRect, currentTriggerRect);
@@ -239,45 +261,42 @@
     this.style.transformOrigin = "center center";
     this.style.willChange = "transform, opacity";
 
-    // Pure GPU composited closing animation
-    const animation = this.animate(
+    // Pure GPU composited closing animation: continuous glide with seamless fade-out
+    const transformAnim = this.animate(
       [
-        {
-          opacity: Number.isFinite(currentOpacity) ? currentOpacity : 1,
-          transform: currentTransform,
-        },
-        {
-          opacity: 0,
-          transform: target.transform,
-        },
+        { transform: currentTransform },
+        { transform: target.transform },
       ],
       {
         duration: CLOSE_DURATION,
-        easing: CLOSE_EASING,
+        easing: CLOSE_TRANSFORM_EASING,
         fill: "both",
       },
     );
-    state.animation = animation;
+    const opacityAnim = this.animate(
+      [
+        { opacity: currentOpacity },
+        { opacity: 0 },
+      ],
+      {
+        duration: CLOSE_OPACITY_DURATION,
+        easing: CLOSE_OPACITY_EASING,
+        fill: "both",
+      },
+    );
 
-    // Trigger visual absorb reaction on the button as the dialog converges into it
-    if (state.triggerElement && state.triggerElement.isConnected) {
-      const triggerEl = state.triggerElement;
-      setTimeout(() => {
-        triggerEl.classList.add("btn-absorb-pulse");
-        setTimeout(() => triggerEl.classList.remove("btn-absorb-pulse"), 380);
-      }, Math.max(0, CLOSE_DURATION - 80));
-    }
+    const animations = [transformAnim, opacityAnim];
+    state.animations = animations;
 
     const finishClose = () => {
       if (!this.open) return;
-      animation.cancel();
-      cleanDialog(this);
       states.delete(this);
-      nativeClose.call(this, returnValue);
+      nativeClose.apply(this, args);
+      cancelAnimations(animations);
+      cleanDialog(this);
     };
 
-    animation.addEventListener("finish", finishClose, { once: true });
-    animation.addEventListener("cancel", () => { }, { once: true });
+    transformAnim.addEventListener("finish", finishClose, { once: true });
 
     return undefined;
   };
